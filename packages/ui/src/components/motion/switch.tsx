@@ -4,16 +4,26 @@ import { useEffect, useId, useRef, useState } from "react";
 import { animate, MotionConfig, motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useSound } from "../../lib/sound";
+import { toggleOffSound, toggleOnSound } from "../../lib/sounds/toggle";
 
-// Heavy, deliberate thumb — high mass keeps the travel weighty without wobble.
+// Heavy, deliberate thumb - high mass keeps the travel weighty without wobble.
 const THUMB_SPRING = { type: "spring", stiffness: 800, damping: 80, mass: 4 } as const;
 
 export interface SwitchProps {
+  /** Whether the switch is on. */
   checked: boolean;
+  /** Called with the new state when the switch is toggled. */
   onCheckedChange: (checked: boolean) => void;
+  /** Dims the switch and stops it from toggling. */
   disabled?: boolean;
+  /** Visible text beside the switch, also its accessible name. */
   label?: string;
+  /** Accessible name when there is no visible `label`. */
   ariaLabel?: string;
+  /** Play a rising blip on, a falling one off. Off by default; a `SoundProvider` can mute it app-wide. */
+  sound?: boolean;
+  /** Classes merged onto the root element. */
   className?: string;
 }
 
@@ -23,9 +33,12 @@ export function Switch({
   disabled,
   label,
   ariaLabel,
+  sound = false,
   className,
 }: SwitchProps) {
   const id = useId();
+  const playOn = useSound(toggleOnSound, { enabled: sound });
+  const playOff = useSound(toggleOffSound, { enabled: sound });
   const thumbRef = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   const [isPressed, setIsPressed] = useState(false);
@@ -50,7 +63,12 @@ export function Switch({
           aria-checked={checked}
           aria-label={ariaLabel}
           disabled={disabled}
-          onClick={() => !disabled && onCheckedChange(!checked)}
+          onClick={() => {
+            if (disabled) return;
+            if (checked) playOff();
+            else playOn();
+            onCheckedChange(!checked);
+          }}
           onPointerDown={() => setIsPressed(true)}
           onPointerUp={() => setIsPressed(false)}
           onPointerLeave={() => setIsPressed(false)}

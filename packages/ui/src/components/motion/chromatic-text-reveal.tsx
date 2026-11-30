@@ -12,7 +12,7 @@ import {
 import { cn } from "@kumix/utils";
 import { EASE_IN_OUT, EASE_OUT } from "../../lib/ease";
 
-const CHROMATIC_PALETTE = ["#60a5fa", "#818cf8", "#c084fc", "#fb7185", "#fbbf24"];
+const CHROMATIC_PALETTE = ["#60a5fa", "#22d3ee", "#f472b6", "#fb7185", "#fbbf24"];
 
 const TRAIL_HALF_WIDTH = 14;
 const REVEAL_START = `-${TRAIL_HALF_WIDTH}%`;
@@ -164,7 +164,7 @@ export function ChromaticTextReveal({
               transform: reduceMotion ? { duration: 0 } : { duration: 0.36, ease: EASE_OUT },
             }}
             onAnimationComplete={scheduleNextWord}
-            className="absolute start-0 top-0 [background-image:var(--chromatic-gradient)] bg-clip-text whitespace-nowrap text-transparent contain-[paint]"
+            className="absolute start-0 top-0 [background-image:var(--chromatic-gradient)] bg-clip-text whitespace-nowrap text-transparent [contain:paint]"
             style={
               {
                 "--chromatic-sweep": reduceMotion ? REVEAL_FINISH : REVEAL_START,

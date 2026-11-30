@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 
+import { useControllable } from "../../../hooks/use-controllable";
 import { useHoverCapable } from "../../../hooks/use-hover-capable";
 import { useLocale, useMessages } from "../../../lib/i18n";
 import { returnsCalendarMessages } from "./messages";
@@ -17,7 +18,7 @@ import { compound, MONTHS, monthColumns, same, YEAR } from "./utils";
  * hovering a year total replays that row month by month. Clicking a month
  * anchors a span: the grid dims, hovering previews the run from that month to
  * the pointer with its compounded return, a second click locks it and a third
- * clears it. The Year column selects the same way but by whole years — anchor a
+ * clears it. The Year column selects the same way but by whole years - anchor a
  * year, a second year spans every month between them. Hover lifts are gated to
  * pointer devices, and reduced motion keeps the fades only.
  */
@@ -35,9 +36,12 @@ export function useReturnsCalendarModel({
   const reduce = useReducedMotion();
   const canHover = useHoverCapable();
   const [storedHover, setHover] = useState<ReturnsCalendarCell | null>(null);
-  const [internalSelection, setInternalSelection] = useState(defaultSelection);
-  const requestedSelection =
-    controlledSelection === undefined ? internalSelection : controlledSelection;
+  const [requestedSelection, setSelection, setInternalSelection] =
+    useControllable<ReturnsCalendarSelection | null>(
+      controlledSelection,
+      defaultSelection,
+      onSelectionChange,
+    );
   const validCell = (cell: ReturnsCalendarCell) =>
     Number.isInteger(cell.y) &&
     Number.isInteger(cell.m) &&
@@ -59,10 +63,6 @@ export function useReturnsCalendarModel({
   if (storedHover && !hover) setHover(null);
   const pinned = selection?.start ?? null;
   const spanEnd = selection?.end ?? null;
-  const setSelection = (next: ReturnsCalendarSelection | null) => {
-    if (controlledSelection === undefined) setInternalSelection(next);
-    onSelectionChange?.(next);
-  };
   const gridRef = useRef<HTMLDivElement>(null);
   const tooltipId = useId();
   // the entrance wave owns the cells until it has landed; hover lifts take over after
@@ -120,7 +120,7 @@ export function useReturnsCalendarModel({
 
   const select = (cell: ReturnsCalendarCell) => {
     if (spanEnd || same(pinned, cell.y, cell.m)) clear();
-    // extend within the same track — month→month or year→year; a different track re-anchors
+    // extend within the same track - month→month or year→year; a different track re-anchors
     else if (pinned && (pinned.m === YEAR) === (cell.m === YEAR))
       setSelection({ start: pinned, end: cell });
     else {

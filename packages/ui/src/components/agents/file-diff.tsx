@@ -1,31 +1,38 @@
 "use client";
 
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
 import { Check, ChevronDown, Copy, FileCode2, LoaderCircle } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
-import { cn } from "@kumix/utils";
-import { SPRING_PRESS, SPRING_SWAP } from "../../lib/ease";
-import { formatNumber, useLocale, useMessages } from "../../lib/i18n";
+import { EASE_OUT, SPRING_PRESS, SPRING_SWAP } from "../../lib/ease";
+import { Tooltip } from "../motion/tooltip";
 import { type AgentCodeLanguage, AgentCodeLine, useAgentCodeTokens } from "./agent-code";
 import { AgentDisclosure } from "./agent-disclosure";
+import { IconSwap } from "./icon-swap";
+
+const DIFFSTAT_BLOCKS = 5;
+
+// A streamed line settles quickly: lines can arrive many times a second.
+const LINE_IN = { duration: 0.18, ease: EASE_OUT } as const;
+
+import { cn } from "@kumix/utils";
+import { useCopy } from "../../hooks/use-copy";
+import { useStatusOpen } from "../../hooks/use-status-open";
+import { formatNumber, useLocale, useMessages } from "../../lib/i18n";
 
 export type FileDiffStatus = "streaming" | "complete";
 export type FileDiffLineType = "added" | "removed" | "context";
 
 export interface FileDiffLine {
+  /** Stable key, so streamed lines keep their place. */
   id: string;
+  /** Marks the line added (green, +), removed (red, −) or unchanged. Default: "context" */
   type?: FileDiffLineType;
+  /** Line number in the old file, shown in the first gutter. Blank when not set. */
   oldLine?: number;
+  /** Line number in the new file, shown in the second gutter. Blank when not set. */
   newLine?: number;
+  /** The line's code, without the + or − marker. Syntax highlighted. */
   content: string;
 }
 
@@ -41,19 +48,31 @@ export const fileDiffMessages = {
 export type FileDiffMessages = typeof fileDiffMessages;
 
 export interface FileDiffProps {
+  /** File name or path shown in the header. */
   file: ReactNode;
+  /** Diff lines, each added, removed or context, with optional line numbers. */
   lines: FileDiffLine[];
+  /** "streaming" while lines arrive, "complete" once the edit lands. Default: "streaming" */
   status?: FileDiffStatus;
+  /** Whether the diff is expanded, for controlled use. */
   open?: boolean;
+  /** Whether the diff starts expanded when uncontrolled. Default: true */
   defaultOpen?: boolean;
+  /** Called with the new state when the diff expands or collapses. */
   onOpenChange?: (open: boolean) => void;
+  /** Fold the diff when status moves from streaming to complete. Default: true */
   collapseOnComplete?: boolean;
+  /** Tallest the line viewport grows before it scrolls (px). Default: 220 */
   maxHeight?: number;
+  /** Language used for syntax highlighting. Default: "typescript" */
   language?: AgentCodeLanguage;
+  /** Text the copy button writes to the clipboard. Shows the button when set. */
   copyText?: string;
+  /** Runs instead of the clipboard write when the copy button is pressed. */
   onCopy?: () => void | Promise<void>;
   /** Override any built-in string. */
   labels?: Partial<FileDiffMessages>;
+  /** Classes merged onto the root element. */
   className?: string;
 }
 
@@ -71,6 +90,29 @@ function ChangeCount({ value, type }: { value: number; type: "added" | "removed"
     >
       {type === "added" ? "+" : "−"}
       {formatNumber(value, locale)}
+    </span>
+  );
+}
+
+/**
+ * Five blocks split between additions and deletions, so the size and shape
+ * of the change reads at a glance. The counts beside it carry the numbers.
+ */
+function DiffStat({ additions, deletions }: { additions: number; deletions: number }) {
+  const total = additions + deletions;
+  if (!total) return null;
+  const added = Math.round((additions / total) * DIFFSTAT_BLOCKS);
+  return (
+    <span aria-hidden="true" className="flex shrink-0 gap-0.5">
+      {Array.from({ length: DIFFSTAT_BLOCKS }, (_, index) => (
+        <span
+          key={index}
+          className={cn(
+            "size-1.5 rounded-[2px] transition-colors duration-200",
+            index < added ? "bg-emerald-500" : "bg-rose-500",
+          )}
+        />
+      ))}
     </span>
   );
 }
@@ -96,42 +138,25 @@ export function FileDiff({
   const triggerId = `${baseId}-trigger`;
   const contentId = `${baseId}-content`;
   const viewportRef = useRef<HTMLDivElement>(null);
-  const previousStatus = useRef(status);
-  const copyTimer = useRef<number | undefined>(undefined);
-  const [copied, setCopied] = useState(false);
-  const [internalOpen, setInternalOpen] = useState(defaultOpen);
-  const currentOpen = open ?? internalOpen;
+  const { copied, copy: handleCopy } = useCopy({ text: copyText, onCopy });
+  // Opens when streaming starts; folds when it completes, if asked to.
+  const [currentOpen, setOpen] = useStatusOpen({
+    status,
+    open,
+    defaultOpen,
+    onOpenChange,
+    decide: (previous, next) => {
+      if (previous !== "streaming" && next === "streaming") return true;
+      if (previous === "streaming" && next === "complete" && collapseOnComplete) return false;
+      return undefined;
+    },
+  });
   const streaming = status === "streaming";
   const additions = lines.filter((line) => line.type === "added").length;
   const deletions = lines.filter((line) => line.type === "removed").length;
   const canCopy = Boolean(copyText || onCopy);
   const code = lines.map((line) => line.content).join("\n");
   const tokens = useAgentCodeTokens(code, language);
-
-  const setOpen = useCallback(
-    (next: boolean) => {
-      if (open === undefined) setInternalOpen(next);
-      onOpenChange?.(next);
-    },
-    [onOpenChange, open],
-  );
-
-  useEffect(() => {
-    if (previousStatus.current !== "streaming" && status === "streaming") {
-      setOpen(true);
-    }
-    if (previousStatus.current === "streaming" && status === "complete" && collapseOnComplete) {
-      setOpen(false);
-    }
-    previousStatus.current = status;
-  }, [collapseOnComplete, setOpen, status]);
-
-  useEffect(
-    () => () => {
-      if (copyTimer.current) window.clearTimeout(copyTimer.current);
-    },
-    [],
-  );
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -151,15 +176,6 @@ export function FileDiff({
     return () => cancelAnimationFrame(frame);
   });
 
-  const handleCopy = useCallback(async () => {
-    if (onCopy) await onCopy();
-    else if (copyText) await navigator.clipboard?.writeText(copyText);
-
-    setCopied(true);
-    if (copyTimer.current) window.clearTimeout(copyTimer.current);
-    copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
-  }, [copyText, onCopy]);
-
   return (
     <div data-state={status} aria-busy={streaming} className={cn("w-full text-sm", className)}>
       <button
@@ -168,23 +184,26 @@ export function FileDiff({
         aria-expanded={currentOpen}
         aria-controls={contentId}
         onClick={() => setOpen(!currentOpen)}
-        className="group focus-visible:ring-ring focus-visible:ring-offset-background flex min-h-9 w-full items-center gap-2 rounded-md py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+        className="group focus-visible:ring-ring focus-visible:ring-offset-background flex min-h-9 w-full items-center gap-2 rounded-full py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
       >
         <FileCode2 aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
         <span className="text-foreground/80 min-w-0 flex-1 truncate font-mono text-xs">{file}</span>
         <span className="flex shrink-0 items-center gap-2">
           <ChangeCount value={additions} type="added" />
           <ChangeCount value={deletions} type="removed" />
+          <DiffStat additions={additions} deletions={deletions} />
         </span>
         <span className="text-muted-foreground/60 grid size-4 shrink-0 place-items-center">
-          {streaming ? (
-            <LoaderCircle
-              aria-label={t("applying")}
-              className={cn("size-3.5", !reduce && "animate-spin")}
-            />
-          ) : (
-            <Check aria-label={t("applied")} className="size-3.5" />
-          )}
+          <IconSwap id={streaming ? "applying" : "applied"}>
+            {streaming ? (
+              <LoaderCircle
+                aria-label={t("applying")}
+                className={cn("size-3.5", !reduce && "animate-spin")}
+              />
+            ) : (
+              <Check aria-label={t("applied")} className="size-3.5" />
+            )}
+          </IconSwap>
         </span>
         <motion.span
           aria-hidden="true"
@@ -198,7 +217,7 @@ export function FileDiff({
 
       <AgentDisclosure id={contentId} role="region" aria-labelledby={triggerId} open={currentOpen}>
         <div className="pt-1.5 pl-6">
-          <div className="bg-muted/80 overflow-hidden rounded-xl">
+          <div className="group/diff bg-muted/80 relative overflow-hidden rounded-xl">
             <div
               ref={viewportRef}
               data-slot="file-diff-viewport"
@@ -208,56 +227,84 @@ export function FileDiff({
             >
               <div className="font-mono text-xs leading-5">
                 <span className="sr-only">{t("changes")}</span>
-                {lines.map((line, index) => {
-                  const type = line.type ?? "context";
-                  return (
-                    <div
-                      key={line.id}
-                      className={cn(
-                        "grid grid-cols-[2.25rem_2.25rem_1rem_minmax(0,1fr)]",
-                        type === "added" && "bg-emerald-500/[0.07]",
-                        type === "removed" && "bg-rose-500/[0.07]",
-                      )}
-                    >
-                      <span className="text-muted-foreground/40 pr-2 text-right tabular-nums select-none">
-                        {line.oldLine}
-                      </span>
-                      <span className="text-muted-foreground/40 pr-2 text-right tabular-nums select-none">
-                        {line.newLine}
-                      </span>
-                      <span
+                {/* Lines that stream in fade in, opacity only: a moving line
+                    fights the auto-scroll that follows the stream. Lines
+                    already there when the diff mounts are simply shown. */}
+                <AnimatePresence initial={false}>
+                  {lines.map((line, index) => {
+                    const type = line.type ?? "context";
+                    // A streamed line waits for its syntax colours before it
+                    // shows: shown at once, it would flash as plain text and
+                    // then recolour mid-fade. Before the highlighter has run at
+                    // all (`tokens` null), lines show plain.
+                    const ready = tokens === null || Boolean(tokens[index]);
+                    return (
+                      <motion.div
+                        key={line.id}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: ready ? 1 : 0 }}
+                        transition={LINE_IN}
                         className={cn(
-                          "text-muted-foreground/45 text-center select-none",
-                          type === "added" && "text-emerald-600 dark:text-emerald-400",
-                          type === "removed" && "text-rose-600 dark:text-rose-400",
+                          "grid grid-cols-[2.25rem_2.25rem_1rem_minmax(0,1fr)]",
+                          // A tint plus a 2px edge: the edge still marks the
+                          // line where a faint tint melts into the panel.
+                          type === "added" &&
+                            "bg-emerald-500/10 shadow-[inset_2px_0_0_var(--color-emerald-500)]",
+                          type === "removed" &&
+                            "bg-rose-500/10 shadow-[inset_2px_0_0_var(--color-rose-500)]",
                         )}
                       >
-                        {type === "added" ? "+" : type === "removed" ? "−" : ""}
-                      </span>
-                      <AgentCodeLine
-                        code={line.content}
-                        tokens={tokens?.[index]}
-                        className="min-w-0 px-1.5 whitespace-pre"
-                      />
-                    </div>
-                  );
-                })}
+                        <span className="text-muted-foreground/40 pr-2 text-right tabular-nums select-none">
+                          {line.oldLine}
+                        </span>
+                        <span className="text-muted-foreground/40 pr-2 text-right tabular-nums select-none">
+                          {line.newLine}
+                        </span>
+                        <span
+                          className={cn(
+                            "text-muted-foreground/45 text-center select-none",
+                            type === "added" && "text-emerald-600 dark:text-emerald-400",
+                            type === "removed" && "text-rose-600 dark:text-rose-400",
+                          )}
+                        >
+                          {type === "added" ? "+" : type === "removed" ? "−" : ""}
+                        </span>
+                        <AgentCodeLine
+                          code={line.content}
+                          tokens={tokens?.[index]}
+                          className="min-w-0 px-1.5 whitespace-pre"
+                        />
+                      </motion.div>
+                    );
+                  })}
+                </AnimatePresence>
               </div>
             </div>
 
             {canCopy ? (
-              <div className="flex justify-end px-2 pt-1 pb-1.5">
-                <motion.button
-                  type="button"
-                  aria-label={copied ? t("copied") : t("copy")}
-                  title={copied ? t("copied") : t("copy")}
-                  onClick={handleCopy}
-                  whileTap={reduce ? undefined : { scale: 0.9 }}
-                  transition={SPRING_PRESS}
-                  className="text-muted-foreground hover:bg-background/70 hover:text-foreground focus-visible:ring-ring grid size-7 place-items-center rounded-md transition-colors outline-none focus-visible:ring-2"
-                >
-                  {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                </motion.button>
+              // Floats in the corner instead of taking a row of its own. It
+              // shows on hover or focus where there is a pointer, always on
+              // touch, and stays while "Copied" is showing.
+              <div
+                className={cn(
+                  "absolute top-1.5 right-1.5 transition-opacity duration-150 group-focus-within/diff:opacity-100 group-hover/diff:opacity-100 [@media(hover:none)]:opacity-100",
+                  copied ? "opacity-100" : "opacity-0",
+                )}
+              >
+                <Tooltip content={copied ? t("copied") : t("copy")} side="top">
+                  <motion.button
+                    type="button"
+                    aria-label={copied ? t("copied") : t("copy")}
+                    onClick={handleCopy}
+                    whileTap={reduce ? undefined : { scale: 0.95 }}
+                    transition={SPRING_PRESS}
+                    className="border-border bg-background text-muted-foreground hover:text-foreground focus-visible:ring-ring grid size-7 place-items-center rounded-full border transition-colors outline-none focus-visible:ring-2"
+                  >
+                    <IconSwap id={copied ? "copied" : "copy"}>
+                      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                    </IconSwap>
+                  </motion.button>
+                </Tooltip>
               </div>
             ) : null}
           </div>

@@ -245,7 +245,7 @@ export function CandlestickChartPlot({ height = 320, className }: CandlestickCha
           animate={{ y: y(lastPrice) }}
           transition={spring}
         >
-          <span className="bg-foreground text-background block -translate-y-1/2 rounded-md px-1.5 py-0.5 font-mono text-xs tabular-nums">
+          <span className="bg-primary text-primary-foreground block -translate-y-1/2 rounded-full px-2 py-0.5 font-mono text-xs tabular-nums">
             {formatPrice(lastPrice)}
           </span>
         </motion.div>

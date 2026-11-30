@@ -1,21 +1,17 @@
 "use client";
 
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useLayoutEffect, useMemo, useRef } from "react";
 import { Check, Copy, FileCode2, LoaderCircle } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useCopy } from "../../hooks/use-copy";
 import { SPRING_PRESS } from "../../lib/ease";
 import { useMessages } from "../../lib/i18n";
+import { ActionSwapRollText } from "../motion/action-swap-roll";
+import { Tooltip } from "../motion/tooltip";
 import { type AgentCodeLanguage, AgentCodeLine, useAgentCodeTokens } from "./agent-code";
+import { IconSwap } from "./icon-swap";
 
 export const codeBlockMessages = {
   writing: "Writing",
@@ -32,16 +28,27 @@ export type CodeBlockStatus = "streaming" | "complete";
 const NO_LINES: number[] = [];
 
 export interface CodeBlockProps {
+  /** The source code to show. May grow while `status` is "streaming". */
   code: string;
+  /** Language for syntax highlighting, also shown in the header. Default: "typescript" */
   language?: AgentCodeLanguage;
+  /** File name shown in the header. */
   filename?: ReactNode;
+  /** "streaming" shows Writing and follows new lines, "complete" shows Ready. Default: "complete" */
   status?: CodeBlockStatus;
+  /** Shows a line number gutter. Default: true */
   showLineNumbers?: boolean;
+  /** 1-based line numbers to tint. */
   highlightLines?: number[];
+  /** Height in px before the code scrolls. Default: 280 */
   maxHeight?: number;
+  /** Wraps long lines instead of scrolling sideways. Default: false */
   wrap?: boolean;
+  /** Shows the copy button. Default: true */
   copyable?: boolean;
+  /** Runs in place of the clipboard write when copy is pressed. Shows the copy button. */
   onCopy?: () => void | Promise<void>;
+  /** Classes merged onto the root element. */
   className?: string;
   /** Override any built-in string. */
   labels?: Partial<CodeBlockMessages>;
@@ -64,8 +71,7 @@ export function CodeBlock({
   const t = useMessages("codeBlock", codeBlockMessages, labels);
   const reduce = useReducedMotion() ?? false;
   const viewportRef = useRef<HTMLDivElement>(null);
-  const copyTimer = useRef<number | undefined>(undefined);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy: handleCopy } = useCopy({ text: code, onCopy });
   const streaming = status === "streaming";
   const tokens = useAgentCodeTokens(code, language);
   const highlighted = useMemo(() => new Set(highlightLines), [highlightLines]);
@@ -75,13 +81,6 @@ export function CodeBlock({
     offset += content.length + 1;
     return line;
   });
-
-  useEffect(
-    () => () => {
-      if (copyTimer.current) window.clearTimeout(copyTimer.current);
-    },
-    [],
-  );
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -101,15 +100,6 @@ export function CodeBlock({
     return () => cancelAnimationFrame(frame);
   });
 
-  const handleCopy = useCallback(async () => {
-    if (onCopy) await onCopy();
-    else await navigator.clipboard?.writeText(code);
-
-    setCopied(true);
-    if (copyTimer.current) window.clearTimeout(copyTimer.current);
-    copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
-  }, [code, onCopy]);
-
   return (
     <div
       data-state={status}
@@ -121,36 +111,43 @@ export function CodeBlock({
         {filename ? (
           <span className="text-foreground/80 min-w-0 truncate font-mono text-xs">{filename}</span>
         ) : null}
-        <span className="text-muted-foreground/55 text-[10px] font-medium tracking-wide uppercase">
+        <span className="text-muted-foreground/55 text-[11px] font-medium tracking-wide uppercase">
           {language}
         </span>
         <span
           className={cn(
-            "ml-auto inline-flex shrink-0 items-center gap-1 text-[10px] font-medium",
+            "ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] font-medium",
             streaming
               ? "text-blue-600 dark:text-blue-400"
               : "text-emerald-600 dark:text-emerald-400",
           )}
         >
-          {streaming ? (
-            <LoaderCircle className={cn("size-3", !reduce && "animate-spin")} />
-          ) : (
-            <Check className="size-3" />
-          )}
-          {streaming ? t("writing") : t("ready")}
+          <IconSwap id={streaming ? "writing" : "ready"}>
+            {streaming ? (
+              <LoaderCircle className={cn("size-3", !reduce && "animate-spin")} />
+            ) : (
+              <Check className="size-3" />
+            )}
+          </IconSwap>
+          <ActionSwapRollText value={status}>
+            {streaming ? t("writing") : t("ready")}
+          </ActionSwapRollText>
         </span>
         {copyable || onCopy ? (
-          <motion.button
-            type="button"
-            aria-label={copied ? t("copied") : t("copy")}
-            title={copied ? t("copied") : t("copy")}
-            onClick={handleCopy}
-            whileTap={reduce ? undefined : { scale: 0.9 }}
-            transition={SPRING_PRESS}
-            className="text-muted-foreground hover:bg-background/70 hover:text-foreground focus-visible:ring-ring grid size-7 shrink-0 place-items-center rounded-full transition-colors outline-none focus-visible:ring-2"
-          >
-            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-          </motion.button>
+          <Tooltip content={copied ? t("copied") : t("copy")} side="top">
+            <motion.button
+              type="button"
+              aria-label={copied ? t("copied") : t("copy")}
+              onClick={handleCopy}
+              whileTap={reduce ? undefined : { scale: 0.95 }}
+              transition={SPRING_PRESS}
+              className="text-muted-foreground hover:bg-background/70 hover:text-foreground focus-visible:ring-ring grid size-7 shrink-0 place-items-center rounded-full transition-colors outline-none focus-visible:ring-2"
+            >
+              <IconSwap id={copied ? "copied" : "copy"}>
+                {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              </IconSwap>
+            </motion.button>
+          </Tooltip>
         ) : null}
       </div>
 
@@ -171,7 +168,10 @@ export function CodeBlock({
                   className={cn(
                     "grid min-h-5",
                     showLineNumbers ? "grid-cols-[2.75rem_minmax(0,1fr)]" : "grid-cols-1",
-                    highlighted.has(lineNumber) && "bg-blue-500/[0.07]",
+                    // Tint plus a 2px edge, like changed lines in File Diff:
+                    // a tint alone melts into the panel.
+                    highlighted.has(lineNumber) &&
+                      "bg-blue-500/10 shadow-[inset_2px_0_0_var(--color-blue-500)]",
                   )}
                 >
                   {showLineNumbers ? (

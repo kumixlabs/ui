@@ -157,7 +157,7 @@ export function CardTitle({ as: Tag = "div", className, ...props }: CardTitlePro
     <Tag
       {...props}
       data-slot="card-title"
-      className={cn("text-foreground text-[15px] leading-snug font-semibold", className)}
+      className={cn("text-foreground text-base leading-snug font-medium", className)}
     />
   );
 }

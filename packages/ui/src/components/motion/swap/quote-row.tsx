@@ -28,7 +28,7 @@ export function QuoteRow({
 }) {
   const t = useMessages("swap", swapMessages, labels);
   return (
-    <div className="border-border/50 bg-background/40 mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-xl border px-3.5 py-2.5 text-[11px]">
+    <div className="border-border/50 bg-background/40 mt-3 grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-2xl border px-3.5 py-2.5 text-[11px]">
       <span className="text-muted-foreground">{t("rate")}</span>
       <span className="text-foreground text-right tabular-nums">
         {quoting ? (

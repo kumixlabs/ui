@@ -4,10 +4,12 @@ import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } f
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
-import { focusablesIn, useFocusTrap } from "../../hooks/use-focus-trap";
+import { useFocusTrap } from "../../hooks/use-focus-trap";
 import { EASE_OUT, SPRING_PANEL } from "../../lib/ease";
+import { focusablesIn } from "../../lib/focusable";
 import { useMessages } from "../../lib/i18n";
 import { PresenceGate } from "../../lib/presence-gate";
+import { useScrollLock } from "../../lib/scroll-lock";
 
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const morphingModalMessages = {
@@ -19,6 +21,7 @@ export type MorphingModalMessages = typeof morphingModalMessages;
 export interface MorphingModalProps {
   /** Which view is currently shown. `null` closes the modal. */
   viewId: string | null;
+  /** Called on Escape or a backdrop press. Set `viewId` to null to close. */
   onClose: () => void;
   children: ReactNode;
   /** "bottom" anchors to the viewport bottom (mobile-like). "center" centers vertically. */
@@ -28,6 +31,7 @@ export interface MorphingModalProps {
    * first heading in the current view.
    */
   ariaLabel?: string;
+  /** Classes merged onto the dialog panel. */
   className?: string;
   /** Override any built-in string. */
   labels?: Partial<MorphingModalMessages>;
@@ -83,21 +87,14 @@ export function MorphingModal({
   const enterY = reduce ? 0 : placement === "bottom" ? 40 : 20;
   const enterScale = reduce ? 1 : 0.97;
 
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
-  }, [open]);
+  useScrollLock(open);
 
   // Mounted only while open, and while open the chrome is two fixed siblings
   // rather than one wrapper: the backdrop spans the viewport edges but carries
   // the scrim colour, and the layer positioning the panel sits inset off every
   // edge (`inset-4`, with the bottom placement's `pb-4` on top of it). Both hang
   // off `PresenceGate`, so interaction releases in the same commit that starts
-  // the exit rather than when it ends — `open` is already false for those
+  // the exit rather than when it ends - `open` is already false for those
   // frames.
   return (
     <AnimatePresence initial={false}>
@@ -112,11 +109,12 @@ export function MorphingModal({
               tabIndex={-1}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
+              // The scrim clears faster than it settles, like the panel.
+              exit={{ opacity: 0, transition: { duration: 0.15, ease: EASE_OUT } }}
               transition={{ duration: 0.2, ease: EASE_OUT }}
               {...gate}
               onClick={onClose}
-              className="bg-background/5 pointer-events-auto fixed inset-0 z-80 [backdrop-filter:blur(14px)_saturate(140%)] [-webkit-backdrop-filter:blur(14px)_saturate(140%)]"
+              className="bg-background/5 pointer-events-auto fixed inset-0 z-[80] [backdrop-filter:blur(10px)_saturate(140%)] [-webkit-backdrop-filter:blur(10px)_saturate(140%)]"
             />
           )}
         </PresenceGate>
@@ -130,7 +128,7 @@ export function MorphingModal({
             <div
               inert={!isPresent}
               className={cn(
-                "pointer-events-none fixed inset-4 z-80 flex justify-center",
+                "pointer-events-none fixed inset-4 z-[80] flex justify-center",
                 placement === "bottom" ? "items-end pb-4" : "items-center",
               )}
             >
@@ -153,7 +151,7 @@ export function MorphingModal({
                 transition={SPRING_PANEL}
                 {...gate}
                 className={cn(
-                  "border-border bg-background pointer-events-auto relative w-full max-w-sm overflow-hidden rounded-3xl border shadow-2xl will-change-transform outline-none",
+                  "border-border bg-background pointer-events-auto relative w-full max-w-sm overflow-hidden rounded-2xl border shadow-2xl will-change-transform outline-none",
                   className,
                 )}
               >

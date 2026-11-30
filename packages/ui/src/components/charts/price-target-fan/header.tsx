@@ -24,7 +24,7 @@ export function PriceTargetFanHeader({
             format={(v) => (v / 100).toFixed(2)}
             prefix="$"
             duration={0.5}
-            className="text-foreground font-mono text-2xl font-semibold tracking-tight tabular-nums"
+            className="text-foreground font-mono text-2xl font-medium tracking-tight tabular-nums"
           />
           <span
             className="font-mono text-xs font-medium tabular-nums"

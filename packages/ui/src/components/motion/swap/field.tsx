@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 import { ChevronDown, Loader2, Wallet } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import { useMessages } from "../../../lib/i18n";
 import { EASE } from "./constants";
@@ -33,6 +33,7 @@ export function Field({
   labels?: Partial<SwapMessages>;
 }) {
   const t = useMessages("swap", swapMessages, labels);
+  const reduce = useReducedMotion();
   const id = useId();
   const usdValue = (Number(amount) || 0) * (token.usd ?? 0);
 
@@ -54,10 +55,10 @@ export function Field({
               value={amount}
               onChange={(e) => onAmount?.(sanitizeAmount(e.target.value))}
               placeholder="0"
-              className="text-foreground placeholder:text-muted-foreground/60 w-full bg-transparent text-2xl font-semibold tracking-tight tabular-nums outline-none"
+              className="text-foreground placeholder:text-muted-foreground/60 w-full bg-transparent text-2xl font-medium tracking-tight tabular-nums outline-none"
             />
           ) : (
-            <div className="flex h-9 items-center gap-2 text-2xl font-semibold tracking-tight tabular-nums">
+            <div className="flex h-9 items-center gap-2 text-2xl font-medium tracking-tight tabular-nums">
               <motion.span
                 animate={{
                   opacity: quoting ? 0.55 : 1,
@@ -71,9 +72,9 @@ export function Field({
               <AnimatePresence>
                 {quoting ? (
                   <motion.span
-                    initial={{ opacity: 0, scale: 0.85 }}
+                    initial={{ opacity: 0, scale: reduce ? 1 : 0.85 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.85 }}
+                    exit={{ opacity: 0, scale: reduce ? 1 : 0.85 }}
                     transition={{ duration: 0.14, ease: EASE }}
                   >
                     <Loader2 className="text-muted-foreground h-4 w-4 animate-spin" />
@@ -90,7 +91,7 @@ export function Field({
         <button
           type="button"
           onClick={onOpenPicker}
-          className="group border-border bg-card text-foreground hover:border-border inline-flex h-10 items-center gap-2 rounded-full border pr-2.5 pl-1 text-sm font-semibold transition-transform active:scale-[0.97]"
+          className="group border-border bg-card text-foreground hover:border-border inline-flex h-10 items-center gap-2 rounded-full border pr-2.5 pl-1 text-sm font-medium transition-transform active:scale-[0.97]"
         >
           <TokenDot token={token} chain={chain} />
           <span>{token.symbol}</span>
@@ -110,7 +111,7 @@ export function Field({
           <button
             type="button"
             onClick={() => onAmount?.(String(token.balance))}
-            className="text-muted-foreground hover:bg-muted/60 hover:text-foreground rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wider uppercase"
+            className="text-muted-foreground hover:bg-muted/60 hover:text-foreground rounded-full px-2 py-0.5 text-[11px] font-medium tracking-wider uppercase"
           >
             {t("max")}
           </button>

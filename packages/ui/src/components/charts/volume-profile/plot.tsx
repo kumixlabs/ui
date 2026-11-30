@@ -8,7 +8,9 @@ import { EASE_OUT, SPRING_LAYOUT } from "../../../lib/ease";
 import { useVolumeProfile } from "./context";
 
 export interface VolumeProfilePlotProps {
+  /** Classes merged onto the plot row; set its height here. */
   className?: string;
+  /** Classes merged onto each volume bar. */
   barClassName?: string;
   /** Plot height is set by className; default 20rem. */
   showAxes?: boolean;
@@ -74,7 +76,7 @@ export function VolumeProfilePlot({
         {showAxes ? (
           <div
             aria-hidden="true"
-            className="text-muted-foreground relative shrink-0 text-right font-mono text-[10px] tabular-nums sm:text-xs"
+            className="text-muted-foreground relative shrink-0 text-right font-mono text-[11px] tabular-nums sm:text-xs"
           >
             {[1, 0.75, 0.5, 0.25, 0].map((position) => (
               <span key={position}>
@@ -139,7 +141,7 @@ export function VolumeProfilePlot({
                     className="absolute inset-x-0 top-1/2 border-t border-dashed"
                     style={{ borderColor: pocColor }}
                   >
-                    <span className="bg-background text-foreground absolute right-0 -translate-y-1/2 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium">
+                    <span className="bg-background text-foreground absolute right-0 -translate-y-1/2 rounded-full px-1.5 py-px font-mono text-[11px] leading-none font-medium">
                       {t("pocBadge")}
                     </span>
                   </span>
@@ -222,7 +224,7 @@ export function VolumeProfilePlot({
           {showAxes ? (
             <div
               aria-hidden="true"
-              className="text-muted-foreground absolute inset-x-0 top-full mt-2 flex justify-between font-mono text-[10px] tabular-nums sm:text-xs"
+              className="text-muted-foreground absolute inset-x-0 top-full mt-2 flex justify-between font-mono text-[11px] tabular-nums sm:text-xs"
             >
               <span>0</span>
               <span>{formatVolume(maxVolume / 2)}</span>

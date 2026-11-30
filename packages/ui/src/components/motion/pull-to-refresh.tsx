@@ -42,6 +42,7 @@ export interface PullToRefreshProps {
   children: ReactNode;
   /** Keeps the indicator active while an externally managed refresh runs. */
   refreshing?: boolean;
+  /** Turns off the pull gesture. Default: false */
   disabled?: boolean;
   /** Resisted pull distance in pixels required to refresh. */
   threshold?: number;
@@ -49,14 +50,21 @@ export interface PullToRefreshProps {
   maxPull?: number;
   /** Content offset in pixels while refreshing. */
   holdDistance?: number;
+  /** Indicator text while pulling, short of the threshold. Default: "Pull to refresh" */
   pullingLabel?: ReactNode;
+  /** Indicator text once past the threshold. Default: "Release to refresh" */
   releaseLabel?: ReactNode;
+  /** Indicator text while refreshing. Default: "Refreshing" */
   refreshingLabel?: ReactNode;
+  /** Accessible name for the scroll region. Default: "Refreshable content" */
   ariaLabel?: string;
   /** Override any built-in string. */
   labels?: Partial<PullToRefreshMessages>;
+  /** Classes merged onto the scroll container. */
   className?: string;
+  /** Classes merged onto the element that wraps the children and moves with the pull. */
   contentClassName?: string;
+  /** Classes merged onto the indicator at the top. */
   indicatorClassName?: string;
 }
 
@@ -453,7 +461,7 @@ export function PullToRefresh({
       }}
       className={cn(
         "bg-background relative w-full overflow-y-auto overscroll-contain",
-        // No `touch-none` here — this element is the scroller, and the pull
+        // No `touch-none` here - this element is the scroller, and the pull
         // only takes over once the content is already at the top. The callout
         // has to be off from the first frame though: iOS decides on it while
         // the finger is still resting, long before the pull is recognised.
@@ -475,7 +483,7 @@ export function PullToRefresh({
             : { opacity: indicatorOpacity, scale: indicatorScale }
         }
         className={cn(
-          "from-background via-background/95 text-muted-foreground pointer-events-none absolute inset-x-0 top-0 z-20 flex h-[4.25rem] flex-col items-center justify-center gap-0.5 bg-linear-to-b to-transparent text-[11px] font-medium",
+          "from-background via-background/95 text-muted-foreground pointer-events-none absolute inset-x-0 top-0 z-20 flex h-[4.25rem] flex-col items-center justify-center gap-0.5 bg-gradient-to-b to-transparent text-[11px] font-medium",
           indicatorClassName,
         )}
       >

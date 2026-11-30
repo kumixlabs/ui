@@ -47,12 +47,12 @@ export function NotFoundSpotlight({
       <motion.div
         ref={ref}
         onMouseMove={onMove}
-        className="border-border relative isolate flex aspect-16/9 w-full max-w-xl items-center justify-center overflow-hidden rounded-3xl border bg-neutral-950"
+        className="border-border relative isolate flex aspect-[16/9] w-full max-w-xl items-center justify-center overflow-hidden rounded-3xl border bg-neutral-950"
       >
         {/* Dim base layer. */}
         <span
           aria-hidden
-          className="text-[clamp(5rem,16vw,10rem)] leading-none font-bold tracking-tighter text-white/10 select-none"
+          className="[font-size:clamp(5rem,16vw,10rem)] leading-none font-semibold tracking-tighter text-white/10 select-none"
         >
           {code}
         </span>
@@ -61,7 +61,7 @@ export function NotFoundSpotlight({
           aria-label={code}
           style={enabled ? { WebkitMaskImage: mask, maskImage: mask } : undefined}
           className={cn(
-            "absolute text-[clamp(5rem,16vw,10rem)] leading-none font-bold tracking-tighter text-white select-none",
+            "absolute [font-size:clamp(5rem,16vw,10rem)] leading-none font-semibold tracking-tighter text-white select-none",
             !enabled && "text-white/90",
           )}
         >
@@ -70,7 +70,7 @@ export function NotFoundSpotlight({
       </motion.div>
 
       <div className="flex flex-col items-center gap-2">
-        <p className="text-foreground text-lg font-semibold">{title ?? t("title")}</p>
+        <p className="text-foreground text-lg font-medium">{title ?? t("title")}</p>
         <p className="text-muted-foreground max-w-sm text-sm">{description ?? t("description")}</p>
       </div>
 

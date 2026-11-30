@@ -18,7 +18,9 @@ type CommonProps = {
 };
 
 export interface ScrollProgressBarProps extends CommonProps {
+  /** A thin horizontal bar, or "circle" for a ring. Default: "bar" */
   variant?: "bar";
+  /** Edge the bar sits on. Default: "top" */
   position?: "top" | "bottom";
   /** Bar thickness in px. */
   height?: number;
@@ -63,7 +65,7 @@ function ScrollProgressBar({
       aria-hidden
       style={{ height, scaleX: value }}
       className={cn(
-        "bg-foreground right-0 left-0 z-50 origin-left",
+        "bg-primary right-0 left-0 z-50 origin-left",
         fixed ? "fixed" : "absolute",
         position === "top" ? "top-0" : "bottom-0",
         className,

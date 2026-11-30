@@ -13,12 +13,13 @@ export interface ScrollToProps extends Omit<ButtonHTMLAttributes<HTMLButtonEleme
   /** Override the ease duration in seconds. */
   duration?: number;
   children: ReactNode;
+  /** Classes merged onto the button. */
   className?: string;
 }
 
 /**
  * Button that smooth-scrolls to a target via the active SmoothScroll provider
- * (or native scroll as a fallback). Respects reduced motion — jumps instantly.
+ * (or native scroll as a fallback). Respects reduced motion - jumps instantly.
  */
 export function ScrollTo({ to, offset, duration, children, className, ...rest }: ScrollToProps) {
   const { scrollTo } = useSmoothScroll();

@@ -37,7 +37,8 @@ interface ComponentEntry {
   package: string;
   /** Path relative to package `src/` (posix). */
   path: string;
-  /** Consumer import specifier, e.g. `@kumix/ui/ui/button`. */
+  /** Consumer import specifier, e.g. `@kumix/ui/ui/button`. Internal `.ts` parts under
+   * `components/` are not tsdown entries: this is their entry component, or "" when none. */
   importPath: string;
   /** `ui` | `reui` | `motion` | `agents` | `charts` | `custom` | `hooks` | `lib` | `other` */
   category: "ui" | "reui" | "motion" | "agents" | "charts" | "custom" | "hooks" | "lib" | "other";
@@ -54,6 +55,7 @@ interface PackageInfo {
   devDependencies: Record<string, string>;
   srcDir: string | null;
   packageDir: string;
+  /** `src/`-relative posix paths of every `.ts`/`.tsx` in the package. */
   componentFiles: string[];
   categories: {
     ui: number;
@@ -85,17 +87,31 @@ function categorize(relativePath: string): ComponentEntry["category"] {
   return "other";
 }
 
-/** Map `src/` relative path → published import specifier. */
-function toImportPath(packageName: string, relativePath: string): string {
-  const withoutExt = relativePath.replace(/\\/g, "/").replace(/\.(tsx?|jsx?|mjs|cjs)$/i, "");
-  if (withoutExt.startsWith("components/")) {
-    // package.json: "./*" → dist/components/*
-    return `${packageName}/${withoutExt.slice("components/".length)}`;
+/** Guess the exported symbol name from the file name (`index.tsx` → its dir). Internal `.ts` parts get a placeholder. */
+function symbolOf(entry: Pick<ComponentEntry, "name" | "path" | "importPath">): string {
+  const part = /\.ts$/.test(entry.path) && entry.name !== "index";
+  const base = entry.name === "index" ? (entry.path.split("/").at(-2) ?? "index") : entry.name;
+  return part
+    ? `/* named exports of ${entry.name} */`
+    : base
+        .split("-")
+        .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+        .join("");
+}
+
+/** Map `src/` relative path → published import specifier (tsdown entries: `hooks/*.ts`, `lib/*`, `components/*.tsx`). */
+function toImportPath(packageName: string, relativePath: string, files: string[]): string {
+  const p = relativePath.replace(/\\/g, "/");
+  if (p.endsWith(".tsx") || !p.startsWith("components/")) {
+    // package.json: "./*" → dist/components/*, "./hooks/*", "./lib/*"; `dir/index.tsx` builds to `dir.js`
+    return `${packageName}/${p
+      .replace(/\.tsx?$/, "")
+      .replace(/^components\//, "")
+      .replace(/\/index$/, "")}`;
   }
-  if (withoutExt.startsWith("hooks/")) {
-    return `${packageName}/${withoutExt}`;
-  }
-  return `${packageName}/${withoutExt}`;
+  const dir = p.slice(0, p.lastIndexOf("/"));
+  const parent = [`${dir}.tsx`, `${dir}/index.tsx`].find((f) => files.includes(f));
+  return parent ? toImportPath(packageName, parent, files) : "";
 }
 
 function matchesCategoryFilter(entry: ComponentEntry, filter: string): boolean {
@@ -161,7 +177,9 @@ class KumixUiMCPServer {
                 ...SCAN_IGNORE,
               ],
             });
-            componentFiles = componentFileRel.map((p) => resolve(REPO_ROOT, p));
+            componentFiles = componentFileRel.map((p) =>
+              p.replace(/\\/g, "/").slice(`${relativeSrc}/`.length),
+            );
           } catch (error) {
             console.error(`[mcp] no src/ in ${packageJson.name}:`, error);
             hasSrcDir = false;
@@ -174,7 +192,7 @@ class KumixUiMCPServer {
           if (hasSrcDir) {
             for (const componentFile of componentFiles) {
               const componentName = basename(componentFile, extname(componentFile));
-              const relativePath = relative(srcDir, componentFile).replace(/\\/g, "/");
+              const relativePath = componentFile;
               const category = categorize(relativePath);
               categories[category] += 1;
 
@@ -182,7 +200,7 @@ class KumixUiMCPServer {
                 name: componentName,
                 package: packageJson.name,
                 path: relativePath,
-                importPath: toImportPath(packageJson.name, relativePath),
+                importPath: toImportPath(packageJson.name, relativePath, componentFiles),
                 category,
               };
 
@@ -380,7 +398,7 @@ class KumixUiMCPServer {
             {
               components: matching,
               total: matching.length,
-              hint: "Use importPath for consumer imports. category: ui=shadcn, reui=ReUI, motion=beUI, agents=beUI AI, charts=Charts, custom=hand-written, hooks, lib.",
+              hint: 'Use importPath for consumer imports ("" = internal .ts part, not exported). category: ui=shadcn, reui=ReUI, motion=beUI, agents=beUI AI, charts=Charts, custom=hand-written, hooks, lib.',
             },
             null,
             2,
@@ -464,7 +482,7 @@ class KumixUiMCPServer {
               {
                 package: packageName,
                 component: relFromSrc,
-                importPath: toImportPath(packageName, relFromSrc),
+                importPath: toImportPath(packageName, relFromSrc, pkg.componentFiles),
                 category: categorize(relFromSrc),
                 code,
               },
@@ -615,16 +633,18 @@ export function Example() {
 
     if (matches.length > 1) {
       const lines = matches.map((m) => {
-        const symbol = m.name
-          .split("-")
-          .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-          .join("");
-        return `// ${m.category}: import { ${symbol} } from "${m.importPath}";`;
+        const symbol = symbolOf(m);
+        return m.importPath
+          ? `// ${m.category}: import { ${symbol} } from "${m.importPath}";`
+          : `// ${m.category}: ${m.path} is an internal part (not exported)`;
       });
       return `// Multiple matches for "${componentName}" — pick category (ui=shadcn, reui=ReUI, motion=beUI, agents=beUI AI, charts=charts, custom):\n${lines.join("\n")}`;
     }
 
     const matched = matches[0];
+    if (matched && !matched.importPath) {
+      return `// ${matched.path} is an internal part (bundled into its entry, not importable).`;
+    }
     if (matched) {
       if (matched.category === "hooks" || matched.category === "lib") {
         return `// ${matched.path} (${matched.category})
@@ -634,10 +654,7 @@ import { /* named export from file */ } from "${matched.importPath}";
 // Import: ${matched.importPath}`;
       }
 
-      const symbol = matched.name
-        .split("-")
-        .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
-        .join("");
+      const symbol = symbolOf(matched);
       const origin =
         matched.category === "ui"
           ? "shadcn"
@@ -725,7 +742,7 @@ server.registerTool(
   "find_component",
   {
     description:
-      "Find components by name or path. Returns importPath for consumers. Filter by category: ui (shadcn), reui, motion (beUI), agents (beUI AI), charts, custom, hooks, lib.",
+      'Find components by name or path. Returns importPath for consumers ("" = internal part). Filter by category: ui (shadcn), reui, motion (beUI), agents (beUI AI), charts, custom, hooks, lib.',
     inputSchema: {
       component_name: z
         .string()

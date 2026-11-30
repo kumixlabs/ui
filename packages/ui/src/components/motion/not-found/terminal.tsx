@@ -9,6 +9,8 @@ import {
   useNotFoundMessages,
 } from "./shared";
 
+// Each character lands quicker than Text Reveal's slow default, so a terminal
+// line reads as typed rather than faded in.
 const TYPE_SPRING = { stiffness: 320, damping: 30, mass: 0.6 };
 
 export function NotFoundTerminal({
@@ -71,7 +73,7 @@ export function NotFoundTerminal({
       </div>
 
       <div className="flex flex-col items-center gap-2">
-        <p className="text-foreground text-lg font-semibold">{title ?? t("title")}</p>
+        <p className="text-foreground text-lg font-medium">{title ?? t("title")}</p>
         <p className="text-muted-foreground max-w-sm text-sm">{description ?? t("description")}</p>
       </div>
 

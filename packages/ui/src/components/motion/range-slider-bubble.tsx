@@ -25,6 +25,7 @@ const FULL_TILT = 320;
 export interface BubbleSliderProps extends SliderOptions {
   /** Formats the value shown in the bubble. */
   format?: (value: number) => string;
+  /** Classes merged onto the root element. */
   className?: string;
 }
 
@@ -35,12 +36,12 @@ export interface BubbleSliderProps extends SliderOptions {
  */
 export function BubbleSlider({ format, className, ...options }: BubbleSliderProps) {
   const reduce = useReducedMotion();
-  // A bare number needs no valueText — it would only repeat aria-valuenow.
+  // A bare number needs no valueText - it would only repeat aria-valuenow.
   const { percent, current, dragging, trackProps, sliderProps } = useSlider({
     ...options,
     formatValueText: options.formatValueText ?? format,
   });
-  // The value is already snapped to the step — rounding here would only make
+  // The value is already snapped to the step - rounding here would only make
   // the bubble disagree with aria-valuenow on a fractional scale.
   const readout = format ? format(current) : current;
 
@@ -82,20 +83,20 @@ export function BubbleSlider({ format, className, ...options }: BubbleSliderProp
         )}
       >
         <motion.div
-          className="bg-foreground absolute inset-y-0 left-0 rounded-full"
+          className="bg-primary absolute inset-y-0 left-0 rounded-full"
           style={{ width: left }}
         />
 
-        {/* thumb — overhangs the track by half its width at both ends, which the
+        {/* thumb - overhangs the track by half its width at both ends, which the
             wrapper's padding leaves room for */}
         <motion.div
-          className="border-foreground bg-background absolute top-1/2 size-5 rounded-full border-2 shadow-sm"
+          className="border-primary bg-background absolute top-1/2 size-5 rounded-full border-2 shadow-sm"
           style={{ left, x: "-50%", y: "-50%" }}
           animate={reduce ? undefined : { scale: dragging ? 1.25 : 1 }}
           transition={SPRING_PRESS}
         />
 
-        {/* bubble — anchored to the thumb, leaning with drag velocity */}
+        {/* bubble - anchored to the thumb, leaning with drag velocity */}
         <motion.div className="pointer-events-none absolute bottom-6" style={{ left, x: "-50%" }}>
           <AnimatePresence>
             {dragging ? (
@@ -111,16 +112,16 @@ export function BubbleSlider({ format, className, ...options }: BubbleSliderProp
                 style={
                   reduce ? undefined : { rotate: tilt, scaleX: squash, scaleY: stretch, originY: 1 }
                 }
-                className="bg-foreground text-background relative rounded-xl px-2.5 py-1 text-sm font-medium tabular-nums shadow-md"
+                className="bg-primary text-primary-foreground relative rounded-full px-3 py-1 text-sm font-medium tabular-nums shadow-md"
               >
                 {readout}
-                <span className="bg-foreground absolute -bottom-1 left-1/2 size-2.5 -translate-x-1/2 rotate-45 rounded-[3px]" />
+                <span className="bg-primary absolute -bottom-1 left-1/2 size-2.5 -translate-x-1/2 rotate-45 rounded-[3px]" />
               </motion.div>
             ) : null}
           </AnimatePresence>
         </motion.div>
 
-        {/* 8px of track is not a touch target — pad the hit area out to 48px */}
+        {/* 8px of track is not a touch target - pad the hit area out to 48px */}
         <button
           type="button"
           {...sliderProps}

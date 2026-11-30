@@ -74,7 +74,7 @@ export function NotFoundGlitch({
   const t = useNotFoundMessages(labels);
   return (
     <NotFoundStage className={className}>
-      <div className="group text-foreground relative font-mono text-[clamp(5rem,18vw,11rem)] leading-none font-bold tracking-tighter select-none">
+      <div className="group text-foreground relative font-mono [font-size:clamp(5rem,18vw,11rem)] leading-none font-semibold tracking-tighter select-none">
         {/* Chromatic ghost layers, nudged apart on hover. */}
         <span
           aria-hidden
@@ -94,7 +94,7 @@ export function NotFoundGlitch({
       </div>
 
       <div className="flex flex-col items-center gap-2">
-        <p className="text-foreground text-lg font-semibold">{title ?? t("title")}</p>
+        <p className="text-foreground text-lg font-medium">{title ?? t("title")}</p>
         <p className="text-muted-foreground max-w-sm text-sm">{description ?? t("description")}</p>
       </div>
 

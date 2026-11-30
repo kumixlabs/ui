@@ -42,6 +42,8 @@ Scans `packages/**/package.json` at runtime (skips `@kumix/mcp`, `node_modules`,
 
 Same names can exist in multiple categories (e.g. `alert`, `badge`, `checkbox`, `code-block`, `table`). `find_component` and `get_usage_example` return **all** matches (`matches[]` + `importPath` per entry).
 
+`importPath` follows the package export map: `dir/index.tsx` → `@kumix/ui/<group>/<dir>`. Internal `.ts` parts under `components/` (`context.ts`, `model.ts`, …) are not tsdown entries — their `importPath` is the entry component that bundles them, or `""` when there is none.
+
 ## Setup
 
 ```bash

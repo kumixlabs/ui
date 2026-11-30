@@ -5,8 +5,9 @@ import { ArrowDownUp, Check, ChevronDown, Send, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
-import { SPRING_PRESS } from "../../../lib/ease";
+import { SPRING_LAYOUT, SPRING_PRESS } from "../../../lib/ease";
 import { useMessages } from "../../../lib/i18n";
+import { Tooltip } from "../tooltip";
 import { EASE } from "./constants";
 import { type SwapMessages, swapMessages } from "./messages";
 import type { Token } from "./types";
@@ -26,17 +27,19 @@ export function FlipButton({
   const t = useMessages("swap", swapMessages, labels);
   return (
     <div className="relative -my-4 flex justify-center" style={{ zIndex: 1 }}>
-      <motion.button
-        type="button"
-        onClick={onClick}
-        aria-label={t("reverse")}
-        whileTap={reduce ? undefined : { scale: 0.9 }}
-        animate={reduce ? undefined : { rotate: rotation }}
-        transition={{ type: "spring", stiffness: 380, damping: 26, mass: 0.6 }}
-        className="border-card bg-muted text-foreground inline-flex h-9 w-9 items-center justify-center rounded-full border-[3px] backdrop-blur"
-      >
-        <ArrowDownUp className="h-3.5 w-3.5" />
-      </motion.button>
+      <Tooltip content={t("reverse")} side="right">
+        <motion.button
+          type="button"
+          onClick={onClick}
+          aria-label={t("reverse")}
+          whileTap={reduce ? undefined : { scale: 0.9 }}
+          animate={reduce ? undefined : { rotate: rotation }}
+          transition={SPRING_LAYOUT}
+          className="border-card bg-muted text-foreground inline-flex h-9 w-9 items-center justify-center rounded-full border-[3px] backdrop-blur"
+        >
+          <ArrowDownUp className="h-3.5 w-3.5" />
+        </motion.button>
+      </Tooltip>
     </div>
   );
 }
@@ -75,7 +78,7 @@ export function ActionButton({
       transition={SPRING_PRESS}
       disabled={disabled}
       className={cn(
-        "mt-3 inline-flex h-12 w-full items-center justify-center rounded-2xl text-sm font-semibold transition-colors",
+        "mt-3 inline-flex h-12 w-full items-center justify-center rounded-full text-sm font-medium transition-colors",
         disabled
           ? "bg-muted text-muted-foreground cursor-not-allowed"
           : "bg-primary text-primary-foreground hover:bg-primary/90",
@@ -122,12 +125,12 @@ export function DestinationRow({
   }, [show]);
 
   return (
-    <div className="border-border/50 bg-background/40 mt-1 overflow-hidden rounded-xl border">
+    <div className="border-border/50 bg-background/40 mt-1 overflow-hidden rounded-2xl border">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={show}
-        className="text-muted-foreground hover:text-foreground flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-[12px]"
+        className="text-muted-foreground hover:text-foreground flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
       >
         <span className="flex items-center gap-2">
           <Send className="h-3.5 w-3.5 shrink-0" />
@@ -159,7 +162,7 @@ export function DestinationRow({
             <div className="border-border/50 border-t px-3.5 pt-2.5 pb-3">
               <div
                 className={cn(
-                  "flex items-center gap-2 rounded-lg border px-2.5 py-2 transition-colors",
+                  "flex items-center gap-2 rounded-full border px-3 py-2 transition-colors",
                   hasAddress && !valid ? "border-destructive/40" : "border-border",
                 )}
               >
@@ -169,7 +172,7 @@ export function DestinationRow({
                   onChange={(e) => onAddress(e.target.value.trim())}
                   placeholder={t("addressPlaceholder")}
                   spellCheck={false}
-                  className="text-foreground placeholder:text-muted-foreground/60 min-w-0 flex-1 bg-transparent font-mono text-[12px] outline-none"
+                  className="text-foreground placeholder:text-muted-foreground/60 min-w-0 flex-1 bg-transparent font-mono text-xs outline-none"
                 />
                 <AnimatePresence mode="wait">
                   {hasAddress ? (

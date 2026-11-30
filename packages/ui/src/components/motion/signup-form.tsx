@@ -14,10 +14,15 @@ import { Input } from "./input";
 export type SignUpStatus = "idle" | "loading" | "success" | "error";
 
 export type SignUpValues = {
+  /** Text in the name field. */
   name: string;
+  /** Text in the email field. */
   email: string;
+  /** Text in the password field. */
   password: string;
+  /** Text in the confirm password field, which must match `password`. */
   confirmPassword: string;
+  /** Whether the terms checkbox is checked. */
   terms: boolean;
 };
 
@@ -66,39 +71,56 @@ type Translate = (
 ) => string;
 
 export type SignUpFormClassNames = {
+  /** Classes for the form element. */
   root?: string;
+  /** Classes for the wrapper around the title and description. */
   header?: string;
+  /** Classes for the heading. */
   title?: string;
+  /** Classes for the line under the heading. */
   description?: string;
+  /** Classes for the column that holds the input fields. */
   fields?: string;
+  /** Classes for the password strength meter. */
   strength?: string;
+  /** Classes for the terms checkbox and its error. */
   terms?: string;
+  /** Classes for the submit button. */
   submit?: string;
+  /** Classes for the content below the submit button. */
   footer?: string;
 };
 
 export interface SignUpFormProps {
   /** Controlled values. Omit for uncontrolled. */
   values?: SignUpValues;
+  /** Initial field values when uncontrolled. Missing fields start empty. */
   defaultValues?: Partial<SignUpValues>;
+  /** Called with all field values whenever a field changes. */
   onValuesChange?: (values: SignUpValues) => void;
   /** Called with valid values only. Return a promise to drive the button state. */
   onSubmit?: (values: SignUpValues) => void | Promise<void>;
-  /** Replace the built-in rules — return a message per invalid field. */
+  /** Replace the built-in rules - return a message per invalid field. */
   validate?: (values: SignUpValues) => SignUpErrors;
   /** Controlled submit state. Omit to let the form track it. */
   status?: SignUpStatus;
   /** Form-level failure message, shown above the submit button. */
   errorMessage?: string;
+  /** Heading above the fields. Pass null to hide it. Default: "Create your account" */
   title?: ReactNode;
+  /** Line under the heading. Pass null to hide it. Default: "Start building in under a minute." */
   description?: ReactNode;
+  /** Submit button text. Default: "Create account" */
   submitLabel?: string;
+  /** Content below the submit button, e.g. a sign-in link. */
   footer?: ReactNode;
   /** Show the password strength meter. */
   strengthMeter?: boolean;
   /** Override any built-in string. */
   labels?: Partial<SignUpFormMessages>;
+  /** Classes merged onto the form element. */
   className?: string;
+  /** Classes for inner parts: root, header, title, description, fields, strength, terms, submit, footer. */
   classNames?: SignUpFormClassNames;
 }
 
@@ -136,7 +158,7 @@ const STRENGTH_COLORS = [
 /**
  * Length-weighted strength score, 0-4. NIST SP 800-63B advises against
  * composition requirements and treats length as the dominant factor, so extra
- * character classes only nudge the score — they can't rescue a short password.
+ * character classes only nudge the score - they can't rescue a short password.
  * This is a heuristic for feedback, not entropy estimation; pair it with a
  * breach-list check server-side for anything real.
  */
@@ -254,7 +276,7 @@ export function SignUpForm({
     setTouched((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
   }, []);
 
-  /** Error to render for a field — hidden until the field has been touched. */
+  /** Error to render for a field - hidden until the field has been touched. */
   const shownError = (key: keyof SignUpValues) => (touched[key] ? errors[key] : undefined);
 
   /** Success check draws only once a touched field is non-empty and valid. */
@@ -306,7 +328,7 @@ export function SignUpForm({
           {title ? (
             <h2
               className={cn(
-                "text-foreground text-xl font-semibold tracking-tight",
+                "text-foreground text-xl font-medium tracking-tight",
                 classNames?.title,
               )}
             >
@@ -393,7 +415,7 @@ export function SignUpForm({
                       key={index}
                       className="bg-muted-foreground/20 h-1 flex-1 overflow-hidden rounded-full"
                     >
-                      {/* scaleX rather than width — transforms only, per the
+                      {/* scaleX rather than width - transforms only, per the
                           motion conventions, and it keeps the bar off layout. */}
                       <motion.span
                         initial={false}

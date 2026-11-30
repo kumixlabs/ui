@@ -59,7 +59,7 @@ export function HeatCalendarGrid({
           <span
             key={c.id}
             className={cn(
-              "text-[10px] leading-none whitespace-nowrap transition-colors duration-200",
+              "text-[11px] leading-none whitespace-nowrap transition-colors duration-200",
               hotMonth === c.m ? "text-foreground" : "text-muted-foreground",
             )}
             style={{ gridColumn: c.w + 1, gridRow: 1 }}

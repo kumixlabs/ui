@@ -11,10 +11,12 @@ import { AnimatePresence, motion } from "motion/react";
 
 import { cn } from "@kumix/utils";
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from "../../../lib/ease";
-import { mergeRefs, useMultiSelectContext } from "./context";
+import { mergeRefs } from "../../../lib/merge-refs";
+import { useMultiSelectContext } from "./context";
 
 export interface MultiSelectTriggerProps {
   children: ReactNode;
+  /** Classes merged onto the trigger element. */
   className?: string;
 }
 
@@ -40,7 +42,7 @@ export function MultiSelectTrigger({ children, className }: MultiSelectTriggerPr
         context.setOpen(true);
       }}
       className={cn(
-        "border-border text-foreground relative z-20 flex min-h-11 w-full min-w-52 cursor-text items-center gap-2 rounded-xl border bg-transparent px-2.5 py-1.5 text-sm transition-[border-color] hover:border-(--color-border-strong)",
+        "border-border text-foreground relative z-20 flex min-h-11 w-full min-w-52 cursor-text items-center gap-2 rounded-[22px] border bg-transparent px-2.5 py-1.5 text-sm transition-[border-color] hover:border-(--color-border-strong)",
         "focus-within:ring-foreground/20 focus-within:ring-2",
         context.disabled && "pointer-events-none opacity-50",
         className,
@@ -53,9 +55,12 @@ export function MultiSelectTrigger({ children, className }: MultiSelectTriggerPr
 }
 
 export interface MultiSelectValueProps {
+  /** Shown while nothing is selected and the list is closed. Default: "Select options" */
   placeholder?: ReactNode;
   children?: (value: string, label: string) => ReactNode;
+  /** Classes merged onto the wrapper around the chips. */
   className?: string;
+  /** Classes merged onto each selected value chip. */
   chipClassName?: string;
 }
 
@@ -119,7 +124,7 @@ export function MultiSelectValue({
                     }
               }
               className={cn(
-                "bg-muted text-foreground inline-flex h-7 max-w-full items-center gap-1 rounded-lg px-2 text-xs font-medium",
+                "bg-muted text-foreground inline-flex h-7 max-w-full items-center gap-1 rounded-full px-2.5 text-xs font-medium",
                 chipClassName,
               )}
             >
@@ -135,7 +140,7 @@ export function MultiSelectValue({
                   context.remove(value);
                   context.inputRef.current?.focus({ preventScroll: true });
                 }}
-                className="text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:ring-ring -mr-1 grid size-5 shrink-0 place-items-center rounded-md transition-colors outline-none focus-visible:ring-2"
+                className="text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:ring-ring -mr-1 grid size-5 shrink-0 place-items-center rounded-full transition-colors outline-none focus-visible:ring-2"
               >
                 <X aria-hidden="true" className="size-3" />
               </button>
@@ -149,7 +154,9 @@ export function MultiSelectValue({
 
 export interface MultiSelectInputProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, "defaultValue" | "value"> {
+  /** Ref to the search input element. */
   ref?: Ref<HTMLInputElement>;
+  /** Shows a search icon before the input. Default: false */
   showIcon?: boolean;
 }
 

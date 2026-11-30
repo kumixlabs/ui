@@ -9,7 +9,9 @@ import { EASE_OUT, SPRING_LAYOUT, SPRING_PRESS } from "../../lib/ease";
 
 export interface ExpandingArrowButtonProps extends Omit<HTMLMotionProps<"button">, "children"> {
   children: ReactNode;
+  /** Classes merged onto the chevron pill that widens on hover or focus. */
   accentClassName?: string;
+  /** Classes merged onto the label text. */
   labelClassName?: string;
 }
 
@@ -82,8 +84,8 @@ export const ExpandingArrowButton = forwardRef<HTMLButtonElement, ExpandingArrow
         whileTap={reduce || disabled ? undefined : { scale: 0.97 }}
         transition={SPRING_PRESS}
         className={cn(
-          "relative inline-flex h-16 min-w-72 items-center overflow-hidden rounded-[22px] bg-neutral-950 p-1.5 text-white select-none",
-          "focus-visible:ring-offset-background outline-none focus-visible:ring-2 focus-visible:ring-lime-300 focus-visible:ring-offset-2",
+          "bg-primary text-primary-foreground relative inline-flex h-16 min-w-72 items-center overflow-hidden rounded-full p-1.5 select-none",
+          "focus-visible:ring-primary focus-visible:ring-offset-background outline-none focus-visible:ring-2 focus-visible:ring-offset-2",
           "disabled:pointer-events-none disabled:opacity-50",
           className,
         )}
@@ -95,10 +97,10 @@ export const ExpandingArrowButton = forwardRef<HTMLButtonElement, ExpandingArrow
           transition={layoutTransition}
           style={{
             width: active ? "calc(100% - 12px)" : 52,
-            borderRadius: 16,
+            borderRadius: 26,
           }}
           className={cn(
-            "absolute inset-y-1.5 left-1.5 z-10 overflow-hidden bg-lime-300 text-neutral-950",
+            "bg-primary-foreground text-primary absolute inset-y-1.5 left-1.5 z-10 overflow-hidden",
             accentClassName,
           )}
         >

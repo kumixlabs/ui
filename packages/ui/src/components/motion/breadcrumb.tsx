@@ -167,7 +167,7 @@ export function BreadcrumbLink({ className, render, ...props }: BreadcrumbLinkPr
   const linkProps = {
     ...props,
     className: cn(
-      "text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:ring-ring inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-md px-2 font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none [&>svg]:size-3.5 [&>svg]:shrink-0",
+      "text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:ring-ring inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-full px-3 font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none [&>svg]:size-3.5 [&>svg]:shrink-0",
       className,
     ),
   };
@@ -182,7 +182,7 @@ export function BreadcrumbPage({ className, children, ...props }: BreadcrumbPage
       {...props}
       aria-current="page"
       className={cn(
-        "text-foreground focus-visible:ring-ring relative isolate inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-md px-2 font-medium wrap-anywhere focus-visible:ring-2 focus-visible:outline-none [&>svg]:size-3.5 [&>svg]:shrink-0",
+        "text-foreground focus-visible:ring-ring relative isolate inline-flex min-h-8 min-w-0 items-center gap-1.5 rounded-full px-3 font-medium wrap-anywhere focus-visible:ring-2 focus-visible:outline-none [&>svg]:size-3.5 [&>svg]:shrink-0",
         className,
       )}
     >
@@ -213,7 +213,9 @@ export function BreadcrumbSeparator({ className, children, ...props }: Breadcrum
 export interface BreadcrumbEllipsisProps {
   /** Hidden BreadcrumbItems, in path order. */
   children: ReactNode;
+  /** Classes merged onto the wrapper around the ellipsis button. */
   className?: string;
+  /** Accessible name for the ellipsis button. Default: "Show hidden paths" */
   label?: string;
 }
 
@@ -306,7 +308,7 @@ export function BreadcrumbEllipsis({ children, className, label }: BreadcrumbEll
             ref={trigger}
             type="button"
             aria-label={label ?? t("showHidden")}
-            className="text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:ring-ring inline-flex size-8 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            className="text-muted-foreground hover:bg-muted/60 hover:text-foreground focus-visible:ring-ring inline-flex size-8 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:outline-none"
             // Enter and Space open through MorphPopoverTrigger, which moves
             // focus to the first path itself. ArrowDown opens without a click.
             onKeyDown={(event) => {
@@ -324,13 +326,12 @@ export function BreadcrumbEllipsis({ children, className, label }: BreadcrumbEll
         <MorphPopoverContent
           align={placement.align}
           side={placement.side}
-          radius={10}
           sideOffset={6}
-          className="p-1.5"
+          className="p-2"
         >
           <BreadcrumbOverflowPaths
             ref={panel}
-            style={{ width: placement.width - 14 }}
+            style={{ width: placement.width - 18 }}
             focusOnOpen={focusOnOpen}
             onPointerEnter={() => {
               cancelClose();

@@ -9,10 +9,12 @@ import type {
 import { ChevronsUpDown, Search } from "lucide-react";
 
 import { cn } from "@kumix/utils";
-import { mergeRefs, useComboboxContext } from "./context";
+import { mergeRefs } from "../../../lib/merge-refs";
+import { useComboboxContext } from "./context";
 
 export interface ComboboxTriggerProps {
   children: ReactNode;
+  /** Classes merged onto the trigger field. */
   className?: string;
 }
 
@@ -31,7 +33,7 @@ export function ComboboxTrigger({ children, className }: ComboboxTriggerProps) {
         context.setOpen(true);
       }}
       className={cn(
-        "border-border text-foreground relative z-20 flex h-10 w-full min-w-52 cursor-text items-center justify-between gap-3 rounded-xl border bg-transparent px-3 text-sm transition-[border-color] hover:border-(--color-border-strong)",
+        "border-border text-foreground relative z-20 flex h-10 w-full min-w-52 cursor-text items-center justify-between gap-3 rounded-full border bg-transparent px-4 text-sm transition-[border-color] hover:border-(--color-border-strong)",
         "focus-within:ring-foreground/20 focus-within:ring-2",
         context.disabled && "pointer-events-none opacity-50",
         className,
@@ -46,8 +48,10 @@ export function ComboboxTrigger({ children, className }: ComboboxTriggerProps) {
 }
 
 export interface ComboboxValueProps {
+  /** Shown while nothing is selected. Default: "Select an option" */
   placeholder?: ReactNode;
   children?: ReactNode | ((value: string | undefined, label: string | undefined) => ReactNode);
+  /** Classes merged onto the value text. */
   className?: string;
 }
 
@@ -74,7 +78,9 @@ export function ComboboxValue({ placeholder, children, className }: ComboboxValu
 
 export interface ComboboxInputProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, "defaultValue" | "value"> {
+  /** Ref to the underlying input element. */
   ref?: Ref<HTMLInputElement>;
+  /** Classes merged onto the wrapper around the search icon and input. */
   wrapperClassName?: string;
 }
 
@@ -102,7 +108,7 @@ export function ComboboxInput({
       event.preventDefault();
       // Opening is the whole action. While closed the list is still filtering
       // by the query the last session left, so a step taken here would be
-      // measured against rows the next render replaces — and stamped with a
+      // measured against rows the next render replaces - and stamped with a
       // query it no longer has, which discards it. Open onto the selection,
       // and let the next key step through the list the user can see.
       if (!context.open) {

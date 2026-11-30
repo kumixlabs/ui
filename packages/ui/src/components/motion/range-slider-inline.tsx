@@ -50,6 +50,7 @@ export interface InlineSliderProps extends SliderOptions {
   format?: (value: number) => string;
   /** Show markers for the ten evenly spaced snap stops, except where they overlap inline text. */
   showTicks?: boolean;
+  /** Classes merged onto the track element. */
   className?: string;
 }
 
@@ -288,7 +289,7 @@ export function InlineSlider({
         </span>
         <span
           ref={readoutRef}
-          className="absolute top-1/2 right-5 max-w-[40%] -translate-y-1/2 truncate text-[13px] leading-[18px] font-semibold tracking-tight tabular-nums"
+          className="absolute top-1/2 right-5 max-w-[40%] -translate-y-1/2 truncate text-sm leading-5 font-medium tracking-tight tabular-nums"
         >
           {format(current)}
         </span>

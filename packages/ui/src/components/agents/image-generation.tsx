@@ -9,29 +9,40 @@ import { cn } from "@kumix/utils";
 import { useHoverCapable } from "../../hooks/use-hover-capable";
 import { EASE_IN_OUT, EASE_OUT, SPRING_PRESS } from "../../lib/ease";
 import { useMessages } from "../../lib/i18n";
+import { IconSwap } from "./icon-swap";
 
 export type ImageGenerationStatus = "queued" | "generating" | "refining" | "complete" | "error";
 
 export interface ImageGenerationProps {
   /** The completed media. Pass an img, Next Image, canvas, video, or custom preview. */
   children?: ReactNode;
+  /** Generation stage. Sets the dither overlay, media blur and status line. Default: "generating" */
   status?: ImageGenerationStatus;
   /** Accessible description. Defaults to a description derived from prompt. */
   label?: string;
+  /** The prompt, shown in quotes under the status line. */
   prompt?: string;
+  /** Badge in the top right corner. Default: "1024 × 1024" */
   resolution?: string;
   /** CSS aspect ratio reserved before generated media is available. */
   aspectRatio?: CSSProperties["aspectRatio"];
+  /** "compact" caps the width at 208px, "fluid" fills the container. Default: "compact" */
   size?: "compact" | "fluid";
   /** Lets the active dither cluster follow fine-pointer movement. */
   interactive?: boolean;
+  /** Replaces the built-in status line text for the current status. */
   statusText?: string;
+  /** Shows the status line under the media. Default: true */
   showStatus?: boolean;
+  /** Called from the retry button, which shows only when status is "error". */
   onRetry?: () => void;
   /** Override any built-in string. `{status}` and `{prompt}` fill `labelWithPrompt`; `{prompt}` fills `quotedPrompt`. */
   labels?: Partial<ImageGenerationMessages>;
+  /** Classes merged onto the root element. */
   className?: string;
+  /** Classes merged onto the layer that holds the media. */
   mediaClassName?: string;
+  /** Classes merged onto the status line. */
   statusClassName?: string;
 }
 
@@ -274,7 +285,7 @@ export function ImageGeneration({
           role="img"
           aria-label={resolvedLabel}
           style={{ aspectRatio }}
-          className="bg-muted relative isolate w-full overflow-hidden rounded-xl"
+          className="bg-muted relative isolate w-full overflow-hidden rounded-2xl"
         >
           <motion.div
             aria-hidden={children ? undefined : true}
@@ -313,7 +324,7 @@ export function ImageGeneration({
           </AnimatePresence>
 
           {resolution ? (
-            <span className="bg-background/75 text-muted-foreground absolute top-2 right-2 z-10 rounded-full px-2 py-0.5 font-mono text-[10px] tabular-nums">
+            <span className="bg-background/75 text-muted-foreground absolute top-2 right-2 z-10 rounded-full px-2 py-0.5 font-mono text-[11px] tabular-nums">
               {resolution}
             </span>
           ) : null}
@@ -330,7 +341,9 @@ export function ImageGeneration({
                   statusClassName,
                 )}
               >
-                <DitherMark status={status} reduce={reduce} />
+                <IconSwap id={active ? "active" : status}>
+                  <DitherMark status={status} reduce={reduce} />
+                </IconSwap>
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.span
                     key={resolvedStatusText}
@@ -361,7 +374,7 @@ export function ImageGeneration({
             onClick={onRetry}
             whileTap={reduce ? undefined : { scale: 0.96 }}
             transition={SPRING_PRESS}
-            className="text-foreground hover:bg-muted focus-visible:ring-ring mt-3 inline-flex min-h-10 items-center gap-2 rounded-full px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2"
+            className="text-foreground hover:bg-foreground/6 focus-visible:ring-ring mt-3 inline-flex min-h-10 items-center gap-2 rounded-full px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2"
           >
             <RotateCcw aria-hidden="true" className="size-4" />
             {t("retry")}

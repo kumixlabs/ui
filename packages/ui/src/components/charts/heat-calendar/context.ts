@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 
+import { useControllable } from "../../../hooks/use-controllable";
 import { useHoverCapable } from "../../../hooks/use-hover-capable";
 import { useLocale, useMessages } from "../../../lib/i18n";
 import { heatCalendarMessages } from "./messages";
@@ -50,13 +51,12 @@ export function useHeatCalendarModel({
   const reduce = useReducedMotion();
   const canHover = useHoverCapable();
   const [storedHover, setHover] = useState<HeatCalendarCell | null>(null);
-  const [internalSelection, setInternalSelection] = useState(defaultSelection);
-  const requestedSelection =
-    controlledSelection === undefined ? internalSelection : controlledSelection;
-  const setSelection = (next: HeatCalendarSelection | null) => {
-    if (controlledSelection === undefined) setInternalSelection(next);
-    onSelectionChange?.(next);
-  };
+  const [requestedSelection, setSelection, setInternalSelection] =
+    useControllable<HeatCalendarSelection | null>(
+      controlledSelection,
+      defaultSelection,
+      onSelectionChange,
+    );
   const gridRef = useRef<HTMLDivElement>(null);
   const tooltipId = useId();
   const [step, setStep] = useState<number | null>(null);

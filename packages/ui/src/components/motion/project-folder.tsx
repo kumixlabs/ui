@@ -12,12 +12,16 @@ import {
 import { createPortal } from "react-dom";
 
 import { cn } from "@kumix/utils";
+import { useFocusTrap } from "../../hooks/use-focus-trap";
 import { useHoverCapable } from "../../hooks/use-hover-capable";
 import { SPRING_LAYOUT, SPRING_PRESS } from "../../lib/ease";
 import { useMessages } from "../../lib/i18n";
+import { useScrollLock } from "../../lib/scroll-lock";
 
 export type ProjectFolderPreview = {
+  /** Unique key for the card, which links it between the folder and the overlay. */
   id: string;
+  /** What the card shows, such as an image or file thumbnail. */
   content: ReactNode;
 };
 
@@ -33,9 +37,13 @@ export const projectFolderMessages = {
 export type ProjectFolderMessages = typeof projectFolderMessages;
 
 export interface ProjectFolderProps {
+  /** Folder name shown on the front and in the overlay header. */
   title: string;
+  /** Secondary text beside the count. Default: "Updated recently" */
   description?: string;
+  /** Cards that fan out of the folder and fill the overlay. Only the first 5 show. */
   previews?: ProjectFolderPreview[];
+  /** Number shown in the count text. Default: the number of previews */
   count?: number;
   /**
    * Singular noun for the count, e.g. `"file"`. Pluralized the English way by
@@ -43,29 +51,31 @@ export interface ProjectFolderProps {
    * unset to use the localizable `countOne`/`countOther` messages.
    */
   itemLabel?: string;
+  /** Whether the lid tilts and previews fan out, for controlled use. */
   open?: boolean;
+  /** Whether the folder starts open when uncontrolled. Default: false */
   defaultOpen?: boolean;
+  /** Called with the new open state on hover, focus, click or close. */
   onOpenChange?: (open: boolean) => void;
+  /** Whether the full-screen previews overlay is shown, for controlled use. */
   expanded?: boolean;
+  /** Whether the overlay starts shown when uncontrolled. Default: false */
   defaultExpanded?: boolean;
+  /** Called with the new state when the overlay opens or closes. */
   onExpandedChange?: (expanded: boolean) => void;
+  /** Called when the folder is clicked, after it starts opening. */
   onClick?: () => void;
+  /** Blocks hover, click and the overlay, and dims the folder. Default: false */
   disabled?: boolean;
+  /** Accessible name for the folder button. */
   ariaLabel?: string;
   /** Override any built-in string. `{count}` fills `countOne`/`countOther`; `{title}` fills `close`. */
   labels?: Partial<ProjectFolderMessages>;
+  /** Classes merged onto the folder button. */
   className?: string;
 }
 
 const MAX_PREVIEWS = 5;
-const FOCUSABLE_SELECTOR = [
-  "a[href]",
-  "button:not([disabled])",
-  "input:not([disabled])",
-  "select:not([disabled])",
-  "textarea:not([disabled])",
-  '[tabindex]:not([tabindex="-1"])',
-].join(",");
 
 function getPreviewTransform(index: number, count: number) {
   const offset = index - (count - 1) / 2;
@@ -164,45 +174,13 @@ export function ProjectFolder({
     if (reduce && isClosing) finishClose();
   }, [finishClose, isClosing, reduce]);
 
+  useFocusTrap(isExpanded && mounted, dialogRef, { onEscape: closeOverlay });
+  useScrollLock(isExpanded);
   useEffect(() => {
     if (!isExpanded) return;
-
-    const previousOverflow = document.body.style.overflow;
     const focusFrame = requestAnimationFrame(() => closeButtonRef.current?.focus());
-
-    document.body.style.overflow = "hidden";
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeOverlay();
-        return;
-      }
-      if (event.key !== "Tab" || !dialogRef.current) return;
-
-      const focusable = Array.from(
-        dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-      ).filter((element) => element.tabIndex >= 0);
-      const first = focusable[0];
-      const last = focusable.at(-1);
-      if (!first || !last) return;
-
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      cancelAnimationFrame(focusFrame);
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [closeOverlay, isExpanded]);
+    return () => cancelAnimationFrame(focusFrame);
+  }, [isExpanded]);
 
   const handleFolderClick = () => {
     setIsClosing(false);
@@ -213,7 +191,7 @@ export function ProjectFolder({
 
   // The chrome is two siblings: a backdrop spanning the viewport edges that
   // paints the scrim, and a transparent dialog inset off every edge that lays
-  // out and scrolls the panel. The backdrop cannot nest inside that scroll box —
+  // out and scrolls the panel. The backdrop cannot nest inside that scroll box -
   // WebKit resolves a `position: fixed` descendant of an accelerated overflow
   // scroller against the scroller, not the viewport, so the insets would go
   // unscrimmed on a phone. The scroll box takes no pointer events and the panel
@@ -295,7 +273,7 @@ export function ProjectFolder({
                       key={preview.id}
                       layoutId={`file-${preview.id}`}
                       transition={transition}
-                      className="border-foreground/10 bg-background/50 aspect-3/4 w-full max-w-40 overflow-hidden rounded-xl border backdrop-blur-xl"
+                      className="border-foreground/10 bg-background/50 aspect-[3/4] w-full max-w-40 overflow-hidden rounded-xl border backdrop-blur-xl"
                     >
                       {preview.content}
                     </motion.div>
@@ -346,7 +324,7 @@ export function ProjectFolder({
         whileTap={reduce || disabled ? undefined : { scale: 0.98 }}
         transition={reduce ? { duration: 0 } : SPRING_PRESS}
         className={cn(
-          "focus-visible:ring-ring focus-visible:ring-offset-background relative block h-56 w-72 rounded-2xl text-left outline-none select-none perspective-[1200px] focus-visible:ring-2 focus-visible:ring-offset-4 disabled:cursor-not-allowed disabled:opacity-50",
+          "focus-visible:ring-ring focus-visible:ring-offset-background relative block h-56 w-72 rounded-2xl text-left outline-none select-none [perspective:1200px] focus-visible:ring-2 focus-visible:ring-offset-4 disabled:cursor-not-allowed disabled:opacity-50",
           className,
         )}
       >
@@ -354,7 +332,7 @@ export function ProjectFolder({
           aria-hidden="true"
           animate={{ rotateX: isOpen && !reduce ? 15 : 0 }}
           transition={transition}
-          className="border-foreground/10 bg-background/25 absolute inset-0 origin-[center_bottom] rounded-2xl border backdrop-blur-xl"
+          className="border-foreground/10 bg-background/25 absolute inset-0 [transform-origin:center_bottom] rounded-2xl border backdrop-blur-xl"
         />
 
         <span aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -405,7 +383,7 @@ export function ProjectFolder({
           initial={false}
           animate={{ rotateX: isOpen && !reduce ? -25 : 0 }}
           transition={transition}
-          className="border-foreground/10 bg-background/60 absolute inset-x-0 bottom-0 z-20 origin-[center_bottom] overflow-hidden rounded-2xl border backdrop-blur-2xl backface-hidden"
+          className="border-foreground/10 bg-background/60 absolute inset-x-0 bottom-0 z-20 [transform-origin:center_bottom] overflow-hidden rounded-2xl border backdrop-blur-2xl [backface-visibility:hidden]"
         >
           <span className="flex h-16 items-center px-4">
             <span className="text-foreground line-clamp-2 text-xl leading-tight font-medium">

@@ -41,23 +41,41 @@ export const cardFolderMessages = {
 export type CardFolderMessages = typeof cardFolderMessages;
 
 export interface CardFolderProps {
+  /** Card name shown on the folder front and used in labels. */
   title: string;
+  /** Full card number. Non-digits are stripped; only the last 4 show until revealed. */
   cardNumber: string;
+  /** Expiry date text shown on the folder, e.g. "08/29". */
   expiry: string;
+  /** Security code, masked until details are revealed. */
   cvv: string;
+  /** The card face that lifts out of the folder. */
   card: ReactNode;
+  /** Whether the card is lifted out, for controlled use. */
   open?: boolean;
+  /** Whether the card starts lifted out when uncontrolled. Default: false */
   defaultOpen?: boolean;
+  /** Called with the next state when the folder opens or closes. */
   onOpenChange?: (open: boolean) => void;
+  /** Whether the number and CVV are revealed, for controlled use. */
   detailsVisible?: boolean;
+  /** Whether the number and CVV start revealed when uncontrolled. Default: false */
   defaultDetailsVisible?: boolean;
+  /** Called with the next state when the details are shown or hidden. */
   onDetailsVisibleChange?: (visible: boolean) => void;
+  /** Called after the folder is pressed, alongside the open toggle. */
   onClick?: () => void;
+  /** Called when the actions button is pressed. The button shows only when set. */
   onAction?: () => void;
+  /** Accessible name for the folder button. Defaults to the `open` or `close` label. */
   ariaLabel?: string;
+  /** Accessible name for the actions button. Defaults to the `actions` label. */
   actionLabel?: string;
+  /** Disables opening, revealing details and the actions button. Default: false */
   disabled?: boolean;
+  /** Classes merged onto the root element. */
   className?: string;
+  /** Classes merged onto the wrapper around the card face. */
   cardClassName?: string;
   /** Override any built-in string. `{title}`, `{lastFour}` and `{expiry}` fill `open`, `close` and `actions`. */
   labels?: Partial<CardFolderMessages>;
@@ -160,7 +178,7 @@ export function CardFolder({
       data-open={isOpen ? "true" : "false"}
       data-details-visible={areDetailsVisible ? "true" : "false"}
       className={cn(
-        "relative aspect-1029/592 w-96 max-w-full select-none perspective-[1200px]",
+        "relative aspect-[1029/592] w-96 max-w-full select-none [perspective:1200px]",
         className,
       )}
     >
@@ -181,7 +199,7 @@ export function CardFolder({
           animate={reduce ? { opacity: isOpen ? 0 : 1 } : undefined}
           transition={PURSE_REDUCED_TRANSITION}
           style={reduce ? undefined : { opacity: purseOpacity, transform: backTransform }}
-          className="border-foreground/10 bg-background absolute inset-x-0 top-[10%] bottom-0 origin-[center_bottom] rounded-2xl border"
+          className="border-foreground/10 bg-background absolute inset-x-0 top-[10%] bottom-0 [transform-origin:center_bottom] rounded-2xl border"
         />
 
         <motion.span
@@ -190,7 +208,7 @@ export function CardFolder({
           animate={reduce ? { transform: "translateY(0%) scale(1)" } : undefined}
           style={reduce ? undefined : { transform: cardTransform }}
           className={cn(
-            "border-foreground/10 bg-background absolute top-0 right-[4.7%] left-[4.7%] z-10 aspect-[1.586/1] origin-[center_bottom] overflow-hidden rounded-xl border will-change-transform",
+            "border-foreground/10 bg-background absolute top-0 right-[4.7%] left-[4.7%] z-10 aspect-[1.586/1] [transform-origin:center_bottom] overflow-hidden rounded-xl border will-change-transform",
             cardClassName,
           )}
         >
@@ -205,7 +223,7 @@ export function CardFolder({
         animate={reduce ? { opacity: isOpen ? 0 : 1 } : undefined}
         transition={PURSE_REDUCED_TRANSITION}
         style={reduce ? undefined : { opacity: purseOpacity, transform: frontTransform }}
-        className="pointer-events-none absolute inset-x-0 top-1/2 bottom-0 z-20 origin-[center_bottom] backface-hidden"
+        className="pointer-events-none absolute inset-x-0 top-1/2 bottom-0 z-20 [transform-origin:center_bottom] [backface-visibility:hidden]"
       >
         <svg
           aria-hidden="true"
@@ -231,7 +249,7 @@ export function CardFolder({
           />
         </svg>
 
-        <span className="absolute inset-x-[5%] inset-y-0 z-10 flex min-w-0 flex-col justify-between py-4">
+        <span className="absolute inset-x-[5%] inset-y-0 z-10 flex min-w-0 flex-col justify-between py-3">
           <span className="flex items-start justify-between pr-2">
             <motion.button
               key="card-details-visibility"
@@ -244,7 +262,7 @@ export function CardFolder({
               whileTap={reduce || disabled ? undefined : { scale: 0.96 }}
               transition={reduce ? { duration: 0.12 } : SPRING_PRESS}
               className={cn(
-                "text-muted-foreground hover:text-foreground focus-visible:ring-ring z-30 flex size-10 shrink-0 items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-50",
+                "text-muted-foreground hover:text-foreground focus-visible:ring-ring z-30 flex size-9 shrink-0 items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-50",
                 isOpen ? "pointer-events-none" : "pointer-events-auto",
               )}
             >
@@ -270,15 +288,15 @@ export function CardFolder({
               </AnimatePresence>
             </motion.button>
 
-            <span className="flex shrink-0 items-end gap-3.5 pt-2">
+            <span className="flex shrink-0 items-end gap-3.5 pt-1">
               <span className="flex flex-col gap-0.5">
-                <span className="text-muted-foreground/65 text-[9px] font-medium tracking-[0.12em] uppercase">
+                <span className="text-muted-foreground/65 text-[11px] leading-none font-medium tracking-[0.12em] uppercase">
                   {t("expiry")}
                 </span>
                 <span className="text-foreground text-xs font-medium tabular-nums">{expiry}</span>
               </span>
               <span className="flex flex-col gap-0.5">
-                <span className="text-muted-foreground/65 text-[9px] font-medium tracking-[0.12em] uppercase">
+                <span className="text-muted-foreground/65 text-[11px] leading-none font-medium tracking-[0.12em] uppercase">
                   {t("cvv")}
                 </span>
                 <DigitSwap

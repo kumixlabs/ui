@@ -41,6 +41,7 @@ export interface CardDealerProps<T extends CardDealerCard> {
   onCardSelect?: (id: string) => void;
   /** Card size in px. Default 84 by 120. */
   cardWidth?: number;
+  /** Card height in px, paired with `cardWidth`. Default: 120 */
   cardHeight?: number;
   /** Most horizontal space between neighbouring hand cards, in px. Default 46. */
   spread?: number;
@@ -50,6 +51,7 @@ export interface CardDealerProps<T extends CardDealerCard> {
   "aria-label"?: string;
   /** Override any built-in string. */
   labels?: Partial<CardDealerMessages>;
+  /** Classes merged onto the table element. */
   className?: string;
 }
 
@@ -210,15 +212,15 @@ export function CardDealer<T extends CardDealerCard>({
     const faces = (
       <motion.span
         aria-hidden="true"
-        className="relative block size-full transform-3d"
+        className="relative block size-full [transform-style:preserve-3d]"
         initial={false}
         animate={{ rotateY: pose.faceDown ? 180 : 0 }}
         transition={reduce ? { duration: 0 } : FLIGHT}
       >
-        <span className="absolute inset-0 overflow-hidden rounded-xl backface-hidden">
+        <span className="absolute inset-0 overflow-hidden rounded-xl [backface-visibility:hidden]">
           {renderFace(card)}
         </span>
-        <span className="absolute inset-0 transform-[rotateY(180deg)] overflow-hidden rounded-xl backface-hidden">
+        <span className="absolute inset-0 [transform:rotateY(180deg)] overflow-hidden rounded-xl [backface-visibility:hidden]">
           {renderBack ? renderBack(card) : <DefaultBack />}
         </span>
       </motion.span>
@@ -234,7 +236,7 @@ export function CardDealer<T extends CardDealerCard>({
       >
         {/* The faces never change element, so a card flips in flight instead
             of remounting face up; the button lies over them only in the hand. */}
-        <div className="size-full perspective-[800px]">{faces}</div>
+        <div className="size-full [perspective:800px]">{faces}</div>
         {interactive ? (
           <button
             type="button"

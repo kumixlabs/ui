@@ -5,6 +5,8 @@ import { Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useFocusTrap } from "../../../hooks/use-focus-trap";
+import { useOnOpen } from "../../../hooks/use-on-open";
 import { SPRING_PANEL } from "../../../lib/ease";
 import { useMessages } from "../../../lib/i18n";
 import { EASE } from "./constants";
@@ -38,21 +40,18 @@ export function TokenPicker({
   const [chainFilter, setChainFilter] = useState("all");
   const [q, setQ] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
 
+  useOnOpen(open, () => setQ(""));
   useEffect(() => {
     if (!open) return;
-    setQ("");
-    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    const frame = requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+    return () => cancelAnimationFrame(frame);
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  // A modal sheet: Tab stays inside, Escape closes, focus returns to the
+  // token button that opened it.
+  useFocusTrap(open, sheetRef, { onEscape: onClose });
 
   const popular = useMemo(() => tokens.filter((token) => token.popular).slice(0, 6), [tokens]);
   const chainById = useMemo(() => new Map(chains.map((chain) => [chain.id, chain])), [chains]);
@@ -91,7 +90,9 @@ export function TokenPicker({
             animate={reduce ? { opacity: 1 } : { opacity: 1, y: 0 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, y: "100%" }}
             transition={reduce ? { duration: 0.18, ease: EASE } : SPRING_PANEL}
-            className="border-border bg-card absolute inset-x-0 bottom-0 z-20 flex max-h-[92%] flex-col rounded-t-3xl border-t shadow-2xl"
+            ref={sheetRef}
+            tabIndex={-1}
+            className="border-border bg-card absolute inset-x-0 bottom-0 z-20 flex max-h-[92%] flex-col rounded-t-2xl border-t shadow-2xl outline-none"
             role="dialog"
             aria-modal="true"
             aria-label={t(side === "from" ? "selectFromToken" : "selectToToken")}
@@ -138,7 +139,7 @@ export function TokenPicker({
             <div className="flex-1 overflow-y-auto px-3 pt-3 pb-4">
               {!q && chainFilter === "all" ? (
                 <>
-                  <p className="text-muted-foreground px-1 pb-2 text-[11px] font-semibold tracking-wider uppercase">
+                  <p className="text-muted-foreground px-1 pb-2 text-[11px] font-medium tracking-wider uppercase">
                     {t("popular")}
                   </p>
                   <div className="flex [scrollbar-width:none] items-center gap-1.5 overflow-x-auto pb-3 [&::-webkit-scrollbar]:hidden">
@@ -150,7 +151,7 @@ export function TokenPicker({
                           key={token.id}
                           type="button"
                           onClick={() => onPick(token.id)}
-                          className="border-border bg-background/50 text-foreground hover:border-border inline-flex shrink-0 items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-sm font-semibold transition-transform active:scale-[0.97]"
+                          className="border-border bg-background/50 text-foreground hover:border-border inline-flex shrink-0 items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-sm font-medium transition-transform active:scale-[0.97]"
                         >
                           <TokenDot token={token} chain={chain} size={22} />
                           {token.symbol}
@@ -161,7 +162,7 @@ export function TokenPicker({
                 </>
               ) : null}
 
-              <p className="text-muted-foreground px-1 pb-1.5 text-[11px] font-semibold tracking-wider uppercase">
+              <p className="text-muted-foreground px-1 pb-1.5 text-[11px] font-medium tracking-wider uppercase">
                 {q ? t("results") : chainFilter === "all" ? t("trending") : t("tokens")}
               </p>
               <ul className="flex flex-col gap-0.5">
@@ -178,18 +179,18 @@ export function TokenPicker({
                         type="button"
                         onClick={() => onPick(token.id)}
                         className={cn(
-                          "flex w-full items-center justify-between rounded-xl px-2 py-2 text-left transition-colors active:scale-[0.97]",
+                          "flex w-full items-center justify-between rounded-full px-3 py-2 text-left transition-colors active:scale-[0.97]",
                           active ? "bg-muted/60" : "hover:bg-muted/60",
                         )}
                       >
                         <span className="flex min-w-0 items-center gap-2.5">
                           <TokenDot token={token} chain={chain} size={32} />
                           <span className="flex min-w-0 flex-col">
-                            <span className="text-foreground truncate text-sm font-semibold">
+                            <span className="text-foreground truncate text-sm font-medium">
                               {token.name}
                             </span>
                             <span className="text-muted-foreground truncate text-[11px]">
-                              {token.symbol}
+                              {token.symbol} · {chain.name}
                             </span>
                           </span>
                         </span>

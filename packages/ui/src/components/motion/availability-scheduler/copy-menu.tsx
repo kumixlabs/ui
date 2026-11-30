@@ -100,7 +100,7 @@ export function CopyMenu({
               checked={picked.has(d.key)}
               onCheckedChange={() => toggle(d.key)}
               label={d.label}
-              className="hover:bg-muted [&_button[data-state=unchecked]]:border-border-strong w-full flex-row-reverse justify-between rounded-lg px-2 py-1.5 transition-colors [&_button]:size-4 [&_button]:rounded-[5px] [&_button]:border"
+              className="hover:bg-muted [&_button[data-state=unchecked]]:border-border-strong w-full flex-row-reverse justify-between rounded-full px-3 py-1.5 transition-colors [&_button]:size-4 [&_button]:rounded-[5px] [&_button]:border"
             />
           ))}
         </div>
@@ -108,7 +108,7 @@ export function CopyMenu({
           <button
             type="button"
             onClick={() => apply(others.map((d) => d.key))}
-            className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:bg-muted flex-1 rounded-lg px-2 py-1.5 text-xs font-medium transition-colors outline-none"
+            className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:bg-muted flex-1 rounded-full px-2 py-1.5 text-xs font-medium transition-colors outline-none"
           >
             {t("everyDay")}
           </button>
@@ -116,7 +116,7 @@ export function CopyMenu({
             type="button"
             onClick={() => apply([...picked])}
             disabled={picked.size === 0}
-            className="bg-primary text-primary-foreground focus-visible:ring-ring flex-1 rounded-lg px-2 py-1.5 text-xs font-semibold transition-opacity outline-none hover:opacity-90 focus-visible:ring-2 disabled:opacity-40"
+            className="bg-primary text-primary-foreground focus-visible:ring-ring flex-1 rounded-full px-2 py-1.5 text-xs font-medium transition-opacity outline-none hover:opacity-90 focus-visible:ring-2 disabled:opacity-40"
           >
             {t("apply")}
           </button>

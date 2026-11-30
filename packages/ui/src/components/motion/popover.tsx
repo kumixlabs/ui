@@ -19,6 +19,7 @@ import {
 import {
   animate,
   type MotionValue,
+  motion,
   useMotionValue,
   useMotionValueEvent,
   useReducedMotion,
@@ -29,6 +30,7 @@ import { cn } from "@kumix/utils";
 import { useDismiss } from "../../hooks/use-dismiss";
 import { type HoverGesture, useHoverGesture } from "../../hooks/use-hover-gesture";
 import { useTapGesture } from "../../hooks/use-tap-gesture";
+import { mergeRefs } from "../../lib/merge-refs";
 import { usePopoverPortalPosition } from "./popover-position";
 
 type Side = "top" | "bottom";
@@ -47,7 +49,13 @@ const GOO_CLOSE_SPRING = {
   visualDuration: 0.21,
   bounce: 0.15,
 } as const;
+// A pointer crossing the trigger on its way elsewhere should not burst the
+// panel open; one that stops for a moment means it.
+const HOVER_OPEN_DELAY = 100;
 const HOVER_CLOSE_DELAY = 120;
+// Reduced motion trades the morph for a plain fade, out faster than in.
+const FADE_IN = { duration: 0.15 } as const;
+const FADE_OUT = { duration: 0.12 } as const;
 const CIRCLE_KAPPA = 0.5523;
 
 // `onPointerEnter`/`onPointerLeave` rather than the mouse pair: a tap fires
@@ -199,7 +207,10 @@ interface PopoverContextValue {
   open: boolean;
   setOpen: (open: boolean) => void;
   toggle: () => void;
+  /** Open now (focus). */
   openHover: () => void;
+  /** Open after a short intent delay (pointer). */
+  openHoverSoon: () => void;
   scheduleClose: () => void;
   triggerMode: TriggerMode;
   side: Side;
@@ -211,6 +222,7 @@ interface PopoverContextValue {
   gooId: string;
   contentId: string;
   progress: MotionValue<number>;
+  fade: MotionValue<number>;
   triggerRef: React.MutableRefObject<HTMLElement | null>;
   contentRef: React.MutableRefObject<HTMLDivElement | null>;
 }
@@ -229,6 +241,7 @@ export interface PopoverProps {
   open?: boolean;
   /** Uncontrolled initial open state. */
   defaultOpen?: boolean;
+  /** Called with the new open state when the panel opens or closes. */
   onOpenChange?: (open: boolean) => void;
   /** How the popover is summoned. Default "click". */
   trigger?: TriggerMode;
@@ -236,12 +249,13 @@ export interface PopoverProps {
   side?: Side;
   /** Alignment along the trigger's edge. Default "center". */
   align?: Align;
-  /** Gap between trigger and panel, in px — the length of the gooey neck. Default 14. */
+  /** Gap between trigger and panel, in px - the length of the gooey neck. Default 14. */
   sideOffset?: number;
   /** Corner radius of the open panel, in px. Default 16. */
   panelRadius?: number;
-  /** Blur radius feeding the goo filter — higher melts more. Default 8. */
+  /** Blur radius feeding the goo filter - higher melts more. Default 8. */
   gooStrength?: number;
+  /** Classes merged onto the wrapper around the trigger. */
   className?: string;
 }
 
@@ -265,8 +279,11 @@ export function Popover({
   const triggerRef = useRef<HTMLElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rootHover = useHoverGesture();
   const progress = useMotionValue(defaultOpen ? 1 : 0);
+  // The whole layer's opacity: 1 throughout the morph, faded under reduced motion.
+  const fade = useMotionValue(1);
 
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const controlled = controlledOpen !== undefined;
@@ -287,33 +304,70 @@ export function Popover({
     }
   }, []);
 
+  const cancelOpen = useCallback(() => {
+    if (openTimer.current) {
+      clearTimeout(openTimer.current);
+      openTimer.current = null;
+    }
+  }, []);
+
+  // Focus opens at once; it is deliberate.
   const openHover = useCallback(() => {
     cancelClose();
+    cancelOpen();
     setOpen(true);
-  }, [cancelClose, setOpen]);
+  }, [cancelClose, cancelOpen, setOpen]);
+
+  // A pointer waits a beat first. Moving back onto an open panel just keeps it.
+  const openHoverSoon = useCallback(() => {
+    cancelClose();
+    if (open || openTimer.current) return;
+    openTimer.current = setTimeout(() => {
+      openTimer.current = null;
+      setOpen(true);
+    }, HOVER_OPEN_DELAY);
+  }, [cancelClose, open, setOpen]);
 
   const scheduleClose = useCallback(() => {
     cancelClose();
+    cancelOpen();
     closeTimer.current = setTimeout(() => setOpen(false), HOVER_CLOSE_DELAY);
-  }, [cancelClose, setOpen]);
+  }, [cancelClose, cancelOpen, setOpen]);
 
   const toggle = useCallback(() => setOpen(!open), [setOpen, open]);
 
-  useEffect(() => () => cancelClose(), [cancelClose]);
+  useEffect(
+    () => () => {
+      cancelClose();
+      cancelOpen();
+    },
+    [cancelClose, cancelOpen],
+  );
 
   useEffect(() => {
-    const animation = animate(
-      progress,
-      open ? 1 : 0,
-      reduce ? { duration: 0 } : open ? GOO_OPEN_SPRING : GOO_CLOSE_SPRING,
-    );
+    if (!reduce) {
+      fade.set(1);
+      const animation = animate(progress, open ? 1 : 0, open ? GOO_OPEN_SPRING : GOO_CLOSE_SPRING);
+      return () => animation.stop();
+    }
+    // Reduced motion: the panel is at full size the whole time it shows, and
+    // only its opacity moves. It folds away once it has faded out.
+    if (open) {
+      // From fully closed, start transparent; mid-fade, carry on from there.
+      if (progress.get() === 0) fade.set(0);
+      progress.set(1);
+      const animation = animate(fade, 1, FADE_IN);
+      return () => animation.stop();
+    }
+    const animation = animate(fade, 0, FADE_OUT);
+    animation.then(() => animate(progress, 0, { duration: 0 }));
     return () => animation.stop();
-  }, [open, progress, reduce]);
+  }, [open, progress, fade, reduce]);
 
   // The panel is a `role="dialog"` and goes inert the moment it closes, so
   // focus cannot be left sitting inside it: Escape hands it back to the
   // trigger, the way the ARIA dialog pattern asks. A pointer dismissal takes
-  // the focus onward itself when it lands on something focusable — this only
+  // the focus onward itself when it lands on something focusable - this only
   // catches the case where it would otherwise be stranded.
   const close = useCallback(() => {
     setOpen(false);
@@ -338,6 +392,7 @@ export function Popover({
       setOpen,
       toggle,
       openHover,
+      openHoverSoon,
       scheduleClose,
       triggerMode: trigger,
       side,
@@ -349,6 +404,7 @@ export function Popover({
       gooId,
       contentId,
       progress,
+      fade,
       triggerRef,
       contentRef,
     }),
@@ -357,6 +413,7 @@ export function Popover({
       setOpen,
       toggle,
       openHover,
+      openHoverSoon,
       scheduleClose,
       trigger,
       side,
@@ -368,11 +425,12 @@ export function Popover({
       gooId,
       contentId,
       progress,
+      fade,
     ],
   );
 
   const hoverHandlers =
-    trigger === "hover" ? makeHoverHandlers(rootHover, openHover, scheduleClose) : {};
+    trigger === "hover" ? makeHoverHandlers(rootHover, openHoverSoon, scheduleClose) : {};
 
   return (
     <PopoverContext.Provider value={ctx}>
@@ -385,16 +443,6 @@ export function Popover({
       </div>
     </PopoverContext.Provider>
   );
-}
-
-function mergeRefs<T>(...refs: Array<Ref<T> | undefined>) {
-  return (node: T | null) => {
-    for (const ref of refs) {
-      if (typeof ref === "function") ref(node);
-      else if (ref && typeof ref === "object")
-        (ref as React.MutableRefObject<T | null>).current = node;
-    }
-  };
 }
 
 export interface PopoverTriggerProps {
@@ -422,7 +470,7 @@ export function PopoverTrigger({ children }: PopoverTriggerProps) {
     };
 
   // Observation, not action. `compose` steps aside for a child that handled
-  // the event itself, which is right for anything that *does* something — but
+  // the event itself, which is right for anything that *does* something - but
   // a child preventing the pointerdown default (to hold focus, say) has not
   // said the gesture didn't happen. Skipping the record there left the panel
   // reading whatever the gesture before it had put in.
@@ -481,6 +529,7 @@ const ALIGN_ORIGIN: Record<Align, string> = {
 
 export interface PopoverContentProps {
   children: ReactNode;
+  /** Classes merged onto the panel's content box. */
   className?: string;
 }
 
@@ -501,8 +550,9 @@ export function PopoverContent({ children, className }: PopoverContentProps) {
     contentRef,
     open,
     triggerMode,
-    openHover,
+    openHoverSoon,
     scheduleClose,
+    fade,
   } = ctx;
 
   const measureRef = contentRef;
@@ -563,7 +613,7 @@ export function PopoverContent({ children, className }: PopoverContentProps) {
   useMotionValueEvent(progress, "animationComplete", handleAnimationComplete);
 
   const hoverHandlers =
-    triggerMode === "hover" ? makeHoverHandlers(panelHover, openHover, scheduleClose) : {};
+    triggerMode === "hover" ? makeHoverHandlers(panelHover, openHoverSoon, scheduleClose) : {};
 
   // Match the server and first client render, then attach the portal after
   // hydration. This preserves SSR without regenerating the page on the client.
@@ -578,96 +628,99 @@ export function PopoverContent({ children, className }: PopoverContentProps) {
         transform: `translate3d(${layout?.trigger.left ?? 0}px, ${layout?.trigger.top ?? 0}px, 0)`,
       }}
     >
-      {/* Goo filter: blur, sharpen the alpha back into solid shapes, then lay
+      {/* Fully opaque through the morph; carries the fade under reduced motion. */}
+      <motion.div className="absolute top-0 left-0" style={{ opacity: fade }}>
+        {/* Goo filter: blur, sharpen the alpha back into solid shapes, then lay
           the crisp original on top so blobs merge with liquid edges. */}
-      <svg aria-hidden width="0" height="0" className="absolute">
-        <title>Popover visual effects</title>
-        <defs>
-          <filter id={gooId} x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation={gooStrength} result="blur" />
-            <feColorMatrix
-              in="blur"
-              mode="matrix"
-              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10"
-              result="goo"
-            />
-            <feComposite in="SourceGraphic" in2="goo" operator="atop" />
-          </filter>
-        </defs>
-      </svg>
+        <svg aria-hidden width="0" height="0" className="absolute">
+          <title>Popover visual effects</title>
+          <defs>
+            <filter id={gooId} x="-50%" y="-50%" width="200%" height="200%">
+              <feGaussianBlur in="SourceGraphic" stdDeviation={gooStrength} result="blur" />
+              <feColorMatrix
+                in="blur"
+                mode="matrix"
+                values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10"
+                result="goo"
+              />
+              <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+            </filter>
+          </defs>
+        </svg>
 
-      {/* Goo body: static trigger pill + morphing blob. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute z-[-1]"
-        style={{
-          left: geo.left,
-          top: geo.top,
-          width: geo.layerW,
-          height: geo.layerH,
-          filter: reduce ? undefined : `url(#${gooId})`,
-          clipPath: triggerCutout(geo),
-        }}
-      >
+        {/* Goo body: static trigger pill + morphing blob. */}
         <div
-          className="bg-popover absolute"
+          aria-hidden
+          className="pointer-events-none absolute z-[-1]"
           style={{
-            left: geo.trigger.x,
-            top: geo.trigger.y,
-            width: geo.trigger.w,
-            height: geo.trigger.h,
-            borderRadius: geo.trigger.r,
-          }}
-        />
-        <div
-          ref={blobRef}
-          className="bg-popover absolute inset-0"
-          style={{
-            clipPath: clipForProgress(geo, progress.get(), false),
-          }}
-        />
-      </div>
-
-      {/* Content is clipped by the same morph. The portal wrapper stays
-          pointer-transparent; only the fully open panel accepts interaction. */}
-      <div
-        className="pointer-events-none absolute z-10"
-        style={{
-          left: geo.left,
-          top: geo.top,
-          width: geo.layerW,
-          height: geo.layerH,
-        }}
-      >
-        <div
-          ref={clipRef}
-          inert={!open}
-          className="absolute inset-0"
-          style={{
-            clipPath: clipForProgress(geo, progress.get(), false),
-            pointerEvents: open ? "auto" : "none",
+            left: geo.left,
+            top: geo.top,
+            width: geo.layerW,
+            height: geo.layerH,
+            filter: reduce ? undefined : `url(#${gooId})`,
+            clipPath: triggerCutout(geo),
           }}
         >
           <div
-            ref={measureRef}
-            id={contentId}
-            role="dialog"
-            {...hoverHandlers}
+            className="bg-popover absolute"
             style={{
-              position: "absolute",
-              left: geo.panel.x,
-              top: geo.panel.y,
-              transformOrigin: `${ALIGN_ORIGIN[align]} ${side === "bottom" ? "top" : "bottom"}`,
+              left: geo.trigger.x,
+              top: geo.trigger.y,
+              width: geo.trigger.w,
+              height: geo.trigger.h,
+              borderRadius: geo.trigger.r,
             }}
-            className={cn(
-              "text-popover-foreground w-max max-w-[min(92vw,20rem)] p-4 outline-none",
-              className,
-            )}
+          />
+          <div
+            ref={blobRef}
+            className="bg-popover absolute inset-0"
+            style={{
+              clipPath: clipForProgress(geo, progress.get(), false),
+            }}
+          />
+        </div>
+
+        {/* Content is clipped by the same morph. The portal wrapper stays
+          pointer-transparent; only the fully open panel accepts interaction. */}
+        <div
+          className="pointer-events-none absolute z-10"
+          style={{
+            left: geo.left,
+            top: geo.top,
+            width: geo.layerW,
+            height: geo.layerH,
+          }}
+        >
+          <div
+            ref={clipRef}
+            inert={!open}
+            className="absolute inset-0"
+            style={{
+              clipPath: clipForProgress(geo, progress.get(), false),
+              pointerEvents: open ? "auto" : "none",
+            }}
           >
-            {children}
+            <div
+              ref={measureRef}
+              id={contentId}
+              role="dialog"
+              {...hoverHandlers}
+              style={{
+                position: "absolute",
+                left: geo.panel.x,
+                top: geo.panel.y,
+                transformOrigin: `${ALIGN_ORIGIN[align]} ${side === "bottom" ? "top" : "bottom"}`,
+              }}
+              className={cn(
+                "text-popover-foreground w-max max-w-[min(92vw,20rem)] p-4 outline-none",
+                className,
+              )}
+            >
+              {children}
+            </div>
           </div>
         </div>
-      </div>
+      </motion.div>
     </div>,
     document.body,
   );

@@ -55,7 +55,7 @@ export function NotFoundStacked({
           transition={SPRING_PANEL}
           className="border-border bg-card absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-3xl border shadow-md"
         >
-          <h1 className="text-foreground text-[clamp(3.5rem,9vw,5rem)] leading-none font-bold tracking-tighter select-none">
+          <h1 className="text-foreground [font-size:clamp(3.5rem,9vw,5rem)] leading-none font-semibold tracking-tighter select-none">
             {code}
           </h1>
           <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
@@ -65,7 +65,7 @@ export function NotFoundStacked({
       </motion.div>
 
       <div className="flex flex-col items-center gap-2">
-        <p className="text-foreground text-lg font-semibold">{title ?? t("title")}</p>
+        <p className="text-foreground text-lg font-medium">{title ?? t("title")}</p>
         <p className="text-muted-foreground max-w-sm text-sm">{description ?? t("description")}</p>
       </div>
 

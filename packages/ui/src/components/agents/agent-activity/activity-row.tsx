@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Brain,
   Check,
   Circle,
   FileText,
@@ -9,7 +10,6 @@ import {
   MessageSquare,
   PencilLine,
   Search,
-  Sparkles,
   SquareTerminal,
   Wrench,
 } from "lucide-react";
@@ -17,6 +17,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
 import { EASE_OUT, SPRING_LAYOUT } from "../../../lib/ease";
+import { IconSwap } from "../icon-swap";
 import type { AgentActivityTranslate } from "./messages";
 import type {
   AgentActivityItem,
@@ -33,24 +34,28 @@ function StepRow({ item }: { item: AgentActivityStep }) {
 
   return (
     <div className="flex min-h-7 items-start gap-2.5 rounded-md px-1.5 py-1">
+      {/* The marker morphs as the step moves on: a finished step's dot
+          blurs into its check rather than snapping. */}
       <span
         aria-hidden="true"
-        className="text-muted-foreground/70 mt-0.5 grid size-4 shrink-0 place-items-center"
+        className="text-muted-foreground/70 relative mt-0.5 grid size-4 shrink-0 place-items-center"
       >
-        {state === "complete" ? (
-          <Check className="size-4" strokeWidth={1.8} />
-        ) : state === "active" ? (
-          <span className="relative grid size-3 place-items-center">
-            <motion.span
-              className="bg-foreground/10 absolute inset-0 rounded-full"
-              animate={{ opacity: [0.35, 0.8, 0.35] }}
-              transition={{ duration: 1.5, repeat: Number.POSITIVE_INFINITY }}
-            />
-            <span className="bg-foreground/60 size-1.5 rounded-full" />
-          </span>
-        ) : (
-          <Circle className="size-3" strokeWidth={1.5} />
-        )}
+        <IconSwap id={state}>
+          {state === "complete" ? (
+            <Check className="size-4" strokeWidth={1.8} />
+          ) : state === "active" ? (
+            <span className="relative grid size-3 place-items-center">
+              <motion.span
+                className="bg-foreground/10 absolute inset-0 rounded-full"
+                animate={{ opacity: [0.35, 0.8, 0.35] }}
+                transition={{ duration: 1.5, ease: "easeInOut", repeat: Number.POSITIVE_INFINITY }}
+              />
+              <span className="bg-foreground/60 size-1.5 rounded-full" />
+            </span>
+          ) : (
+            <Circle className="size-3" strokeWidth={1.5} />
+          )}
+        </IconSwap>
       </span>
       <span
         className={cn(
@@ -90,7 +95,7 @@ function SearchResultRow({ result }: { result: AgentSearchResult }) {
   );
   const className = cn(
     "flex min-h-7 items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors outline-none",
-    result.url && "focus-visible:ring-ring focus-visible:ring-2",
+    result.url && "hover:bg-foreground/[0.04] focus-visible:ring-ring focus-visible:ring-2",
   );
 
   return result.url ? (
@@ -181,7 +186,7 @@ function ToolRow({ item, t }: { item: AgentActivityTool; t: AgentActivityTransla
         <ActionIcon action={item.action} />
       </span>
       <span className="text-foreground/90 shrink-0 font-medium">{action}</span>
-      <span className="bg-muted/80 text-muted-foreground/70 min-w-0 flex-1 truncate rounded-lg px-2.5 py-1 font-mono text-xs">
+      <span className="bg-muted/80 text-muted-foreground/70 min-w-0 flex-1 truncate rounded-full px-2.5 py-1 font-mono text-xs">
         {item.target}
       </span>
       {typeof item.additions === "number" || typeof item.deletions === "number" ? (
@@ -199,7 +204,7 @@ function ToolRow({ item, t }: { item: AgentActivityTool; t: AgentActivityTransla
 }
 
 function TraceIcon({ kind }: { kind: AgentActivityTrace["kind"] }) {
-  if (kind === "thinking") return <Sparkles className="size-4" />;
+  if (kind === "thinking") return <Brain className="size-4" />;
   if (kind === "message") return <MessageSquare className="size-4" />;
   if (kind === "write") return <PencilLine className="size-4" />;
   if (kind === "run") return <SquareTerminal className="size-4" />;
@@ -215,7 +220,7 @@ function TraceRow({ item }: { item: AgentActivityTrace }) {
       </span>
       <span className="text-foreground/90 font-medium">{item.label}</span>
       {item.detail ? (
-        <span className="bg-muted/80 text-muted-foreground/70 min-w-0 truncate rounded-lg px-2.5 py-1 font-mono text-xs">
+        <span className="bg-muted/80 text-muted-foreground/70 min-w-0 truncate rounded-full px-2.5 py-1 font-mono text-xs">
           {item.detail}
         </span>
       ) : (

@@ -12,13 +12,15 @@ import { createPortal } from "react-dom";
 
 import { cn } from "@kumix/utils";
 import { useFocusTrap } from "../../hooks/use-focus-trap";
+import { useOnOpen } from "../../hooks/use-on-open";
 import { EASE_DRAWER } from "../../lib/ease";
 import { useMessages } from "../../lib/i18n";
 import { PresenceGate } from "../../lib/presence-gate";
+import { useScrollLock } from "../../lib/scroll-lock";
 import { TOUCH_GESTURE_CONTENT_CLASS } from "../../lib/touch";
 
 // Vaul-style glide: a long, fully-damped tween reads smoother than a spring on
-// open — no settle/overshoot, just one clean decel. Same curve drives the
+// open - no settle/overshoot, just one clean decel. Same curve drives the
 // backdrop fade so the surface and scrim move as one.
 const DRAWER = { duration: 0.5, ease: EASE_DRAWER } as const;
 
@@ -31,14 +33,20 @@ export const bottomSheetMessages = {
 export type BottomSheetMessages = typeof bottomSheetMessages;
 
 export interface BottomSheetProps {
+  /** Whether the sheet is open. */
   open: boolean;
+  /** Called with false when the sheet is dismissed by drag, backdrop or Escape. */
   onOpenChange: (open: boolean) => void;
   /** Heights (0-1 = fraction of viewport, or "auto"). First entry is default. */
   snapPoints?: (number | "auto")[];
+  /** Index into `snapPoints` the sheet opens at. Default: 0 */
   defaultSnap?: number;
+  /** Heading at the top of the sheet, also its accessible name. */
   title?: string;
+  /** Text under the title, also its accessible description. */
   description?: string;
   children?: ReactNode;
+  /** Classes merged onto the sheet panel. */
   className?: string;
   /** Min drag distance (px) past current snap to dismiss. */
   dismissThreshold?: number;
@@ -72,9 +80,7 @@ export function BottomSheet({
     setMounted(true);
   }, []);
 
-  useEffect(() => {
-    if (open) setSnap(defaultSnap);
-  }, [open, defaultSnap]);
+  useOnOpen(open, () => setSnap(defaultSnap));
 
   // Focus moves into the sheet on open, Tab stays inside it, and focus returns
   // to the opener on close. `mounted` gates it because the sheet only exists
@@ -84,35 +90,10 @@ export function BottomSheet({
   });
 
   // Lock background scroll while open. overflow:hidden alone is ignored by
-  // iOS Safari — boundary scrolls inside the sheet chain to the page, which
+  // iOS Safari - boundary scrolls inside the sheet chain to the page, which
   // scrolls underneath and ends up somewhere else on close. position:fixed
-  // is the lock that actually holds; restore the scroll position after.
-  useEffect(() => {
-    if (!open) return;
-    const body = document.body;
-    const scrollY = window.scrollY;
-    const prev = {
-      position: body.style.position,
-      top: body.style.top,
-      left: body.style.left,
-      right: body.style.right,
-      overflow: body.style.overflow,
-    };
-    body.style.position = "fixed";
-    body.style.top = `-${scrollY}px`;
-    body.style.left = "0";
-    body.style.right = "0";
-    body.style.overflow = "hidden";
-
-    return () => {
-      body.style.position = prev.position;
-      body.style.top = prev.top;
-      body.style.left = prev.left;
-      body.style.right = prev.right;
-      body.style.overflow = prev.overflow;
-      window.scrollTo(0, scrollY);
-    };
-  }, [open]);
+  // is the lock that actually holds; it restores the scroll position after.
+  useScrollLock(open, { fixed: true });
 
   const onDragEnd = (_: unknown, info: PanInfo) => {
     const velocity = info.velocity.y;
@@ -201,7 +182,7 @@ export function BottomSheet({
               {...gate}
               style={{ ...heightStyle, ...gate.style }}
               className={cn(
-                "pointer-events-auto fixed right-0 bottom-0 left-0 z-50 mx-auto flex max-w-2xl flex-col overflow-hidden rounded-t-3xl will-change-transform outline-none",
+                "pointer-events-auto fixed right-0 bottom-0 left-0 z-50 mx-auto flex max-w-2xl flex-col overflow-hidden rounded-t-2xl will-change-transform outline-none",
                 "border-border bg-background border shadow-xl",
                 className,
               )}
@@ -228,7 +209,7 @@ export function BottomSheet({
                 {title || description ? (
                   <div className="mt-2 w-full">
                     {title ? (
-                      <h2 id={titleId} className="text-foreground text-base font-semibold">
+                      <h2 id={titleId} className="text-foreground text-base font-medium">
                         {title}
                       </h2>
                     ) : null}

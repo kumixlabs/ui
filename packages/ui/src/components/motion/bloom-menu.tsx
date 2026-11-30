@@ -14,12 +14,18 @@ import { Bell, FileText, FolderClosed, LayoutGrid, Link, Plus, Table, X } from "
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { type DismissReason, useDismiss } from "../../hooks/use-dismiss";
 import { useOnOpen } from "../../hooks/use-on-open";
 import { useRowCursor } from "../../hooks/use-row-cursor";
-import { EASE_OUT } from "../../lib/ease";
+import { EASE_OUT, SPRING_SWAP } from "../../lib/ease";
 import { useMessages } from "../../lib/i18n";
 
-type MenuItem = { label: string; icon: ComponentType<{ className?: string }> };
+type MenuItem = {
+  /** Text under the icon. Also the item's key and the value sent to `onSelect`. */
+  label: string;
+  /** Icon component drawn above the label. */
+  icon: ComponentType<{ className?: string }>;
+};
 
 const ITEMS: MenuItem[] = [
   { label: "Doc", icon: FileText },
@@ -64,10 +70,13 @@ const SPRING_FOLDER = {
 } as const;
 
 export interface BloomMenuProps {
+  /** Grid items, each with a label and icon. Defaults to 6 create actions. */
   items?: MenuItem[];
+  /** Called with the item's label when an item is picked. The menu then closes. */
   onSelect?: (label: string) => void;
   /** Override any built-in string. */
   labels?: Partial<BloomMenuMessages>;
+  /** Classes merged onto the root element. */
   className?: string;
 }
 
@@ -126,21 +135,11 @@ export function BloomMenu({ items = ITEMS, onSelect, labels, className }: BloomM
     moveTo(rows[next].id);
   };
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") close(true);
-    };
-    const onPointer = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("pointerdown", onPointer);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointerdown", onPointer);
-    };
-  }, [open, close]);
+  const dismiss = useCallback(
+    (reason: DismissReason) => (reason === "escape" ? close(true) : setOpen(false)),
+    [close],
+  );
+  useDismiss(open, dismiss, ref);
 
   const morph = reduce ? { duration: 0.15 } : SPRING_FOLDER;
 
@@ -151,12 +150,12 @@ export function BloomMenu({ items = ITEMS, onSelect, labels, className }: BloomM
 
       {/* Centering box sized to the OPEN panel and centered on the trigger.
           place-items-center only centers an item that fits its cell, so the cell
-          must be as wide as the panel — otherwise the overflow left-anchors and
+          must be as wide as the panel - otherwise the overflow left-anchors and
           the panel expands rightward. The box is a fixed size per viewport (vw
           doesn't change mid-animation), so its -translate centering never drifts
           the way a content-sized wrapper would. Both states share its center, so
           the morph grows from the middle outward in every direction. */}
-      <div className="pointer-events-none absolute top-1/2 left-1/2 z-30 grid h-[300px] w-[min(86vw,420px)] -translate-x-1/2 -translate-y-1/2 place-items-center *:pointer-events-auto">
+      <div className="pointer-events-none absolute top-1/2 left-1/2 z-30 grid h-[300px] w-[min(86vw,420px)] -translate-x-1/2 -translate-y-1/2 place-items-center [&>*]:pointer-events-auto">
         {/* popLayout pulls the exiting trigger out of grid flow at once, so the
             grid never briefly holds two rows and shoves the panel off-center */}
         <AnimatePresence initial={false} mode="popLayout">
@@ -170,7 +169,7 @@ export function BloomMenu({ items = ITEMS, onSelect, labels, className }: BloomM
                 const next = event.relatedTarget;
                 if (next instanceof Node && !ref.current?.contains(next)) close(false);
               }}
-              style={{ borderRadius: 16 }}
+              style={{ borderRadius: 24 }}
               className="border-border bg-card w-[min(86vw,420px)] overflow-hidden border"
             >
               <motion.div
@@ -193,7 +192,7 @@ export function BloomMenu({ items = ITEMS, onSelect, labels, className }: BloomM
                     type="button"
                     onClick={() => close(true)}
                     aria-label={t("close")}
-                    className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm transition-colors outline-none focus-visible:ring-2"
+                    className="text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-full transition-colors outline-none focus-visible:ring-2"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -258,10 +257,8 @@ export function BloomMenu({ items = ITEMS, onSelect, labels, className }: BloomM
                           }
                           animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
                           transition={{
+                            ...SPRING_SWAP,
                             delay: reduce ? 0 : 0.1 + dist * 0.07,
-                            type: "spring",
-                            stiffness: 440,
-                            damping: 34,
                           }}
                           className="flex flex-col items-center gap-2"
                         >
@@ -283,7 +280,7 @@ export function BloomMenu({ items = ITEMS, onSelect, labels, className }: BloomM
               type="button"
               layoutId={layoutId}
               transition={morph}
-              style={{ borderRadius: 16 }}
+              style={{ borderRadius: 22 }}
               onClick={() => setOpen(true)}
               aria-haspopup="menu"
               aria-expanded={open}

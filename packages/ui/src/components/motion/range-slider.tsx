@@ -14,6 +14,7 @@ const SPRING_BOUNCY = { type: "spring", stiffness: 500, damping: 14, mass: 0.7 }
 export interface RangeSliderProps extends SliderOptions {
   /** Render a tick dot at each step. */
   showTicks?: boolean;
+  /** Classes merged onto the slider track. */
   className?: string;
 }
 
@@ -73,7 +74,7 @@ export function RangeSlider({ showTicks = true, className, ...options }: RangeSl
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-[2px] inset-y-0 overflow-hidden rounded-lg"
       >
-        <motion.div className="bg-foreground/15 absolute inset-0 rounded-lg" style={{ x: fillX }} />
+        <motion.div className="bg-primary/15 absolute inset-0 rounded-lg" style={{ x: fillX }} />
       </div>
 
       {/* Tick centres follow the same inset path as the handle centre. */}
@@ -95,7 +96,7 @@ export function RangeSlider({ showTicks = true, className, ...options }: RangeSl
         {...sliderProps}
         animate={reduce ? undefined : { scaleY: dragging ? 1.35 : 1 }}
         transition={SPRING_BOUNCY}
-        className="bg-foreground ring-foreground/30 absolute top-1/2 left-0 h-6 w-1 rounded-full outline-none ring-inset focus-visible:ring-4"
+        className="bg-primary ring-primary/30 absolute top-1/2 left-0 h-6 w-1 rounded-full outline-none ring-inset focus-visible:ring-4"
         style={{ x: thumbX, y: "-50%" }}
       />
     </div>

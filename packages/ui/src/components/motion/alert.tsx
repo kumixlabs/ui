@@ -73,9 +73,13 @@ export interface AlertProps
     HTMLMotionProps<"div">,
     "initial" | "animate" | "exit" | "layout" | "transition" | "role"
   > {
+  /** Color and icon tone. Default: "default" */
   variant?: AlertVariant;
+  /** Whether the alert shows, for controlled use. */
   open?: boolean;
+  /** Whether the alert starts shown when uncontrolled. Default: true */
   defaultOpen?: boolean;
+  /** Called with the new state when the alert shows or is dismissed. */
   onOpenChange?: (open: boolean) => void;
   /** Focus this element when closing hides the currently focused alert control. */
   returnFocusRef?: RefObject<HTMLElement | null>;
@@ -185,7 +189,7 @@ export function Alert({
                   transitionTimingFunction: EASE_OUT_CSS,
                 }}
                 className={cn(
-                  "relative w-full rounded-xl p-4 text-sm transition-colors duration-200",
+                  "relative w-full rounded-2xl p-4 text-sm transition-colors duration-200",
                   VARIANT_CLASS[variant],
                   className,
                 )}
@@ -309,7 +313,7 @@ export function AlertClose({ className, children, onClick, ...props }: AlertClos
       transition={SPRING_PRESS}
       whileTap={reduce ? undefined : { scale: 0.94 }}
       className={cn(
-        "text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:ring-ring -m-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50",
+        "text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:ring-ring -m-1.5 inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-colors outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50",
         className,
       )}
       onClick={(event) => {

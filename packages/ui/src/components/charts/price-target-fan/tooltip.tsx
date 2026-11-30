@@ -34,7 +34,7 @@ export function PriceTargetFanTooltip({
           ? children(overlay)
           : (children ?? (
               <>
-                <span className="text-muted-foreground block text-[10px]">{overlay.title}</span>
+                <span className="text-muted-foreground block text-[11px]">{overlay.title}</span>
                 <span className="mt-1.5 flex flex-col gap-1">
                   {overlay.metrics.map((metric) => (
                     <span

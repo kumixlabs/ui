@@ -1,14 +1,17 @@
 "use client";
 
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useCallback, useId, useState } from "react";
 import { Check, ChevronDown, Copy, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useCopy } from "../../hooks/use-copy";
 import { EASE_OUT, SPRING_PRESS, SPRING_SWAP } from "../../lib/ease";
 import { useMessages } from "../../lib/i18n";
+import { Tooltip } from "../motion/tooltip";
 import { AgentDisclosure } from "./agent-disclosure";
 import { type CitationItem, CitationList, CitationStack } from "./citations";
+import { IconSwap as ActionIcon } from "./icon-swap";
 
 export type StreamingResponseStatus = "streaming" | "complete" | "error";
 export type StreamingResponseFeedback = "up" | "down" | null;
@@ -29,20 +32,29 @@ export type StreamingResponseMessages = typeof streamingResponseMessages;
 export interface StreamingResponseProps {
   /** Rendered response content. Pass plain text or the output of a Markdown renderer. */
   children: ReactNode;
+  /** Stream state; actions appear once it leaves "streaming". Default: "streaming" */
   status?: StreamingResponseStatus;
   /** Plain-text value copied by the built-in copy action. */
   copyText?: string;
   /** Overrides the built-in clipboard action. */
   onCopy?: () => void | Promise<void>;
+  /** Called when the retry action is pressed. The action shows only when set. */
   onRetry?: () => void;
   /** Optional sources shown as a compact footer disclosure after streaming. */
   sources?: CitationItem[];
+  /** Whether the sources list is expanded, for controlled use. */
   sourcesOpen?: boolean;
+  /** Whether the sources list starts expanded when uncontrolled. Default: false */
   defaultSourcesOpen?: boolean;
+  /** Called with the next state when the sources list expands or collapses. */
   onSourcesOpenChange?: (open: boolean) => void;
+  /** Prefix for source row ids that `Citation` markers link to. Generated when omitted. */
   sourceIdPrefix?: string;
+  /** The thumbs up or down rating, for controlled use. */
   feedback?: StreamingResponseFeedback;
+  /** The initial rating when uncontrolled. Default: null */
   defaultFeedback?: StreamingResponseFeedback;
+  /** Called with the new rating, or `null` when it is toggled off. */
   onFeedbackChange?: (feedback: StreamingResponseFeedback) => void;
   /** Set false when a surrounding conversation log announces streamed text. */
   announce?: boolean;
@@ -50,8 +62,11 @@ export interface StreamingResponseProps {
   showActions?: boolean;
   /** Override any built-in string. `{count}` fills `source` (one) and `sources` (many). */
   labels?: Partial<StreamingResponseMessages>;
+  /** Classes merged onto the root element. */
   className?: string;
+  /** Classes merged onto the wrapper around the response content. */
   contentClassName?: string;
+  /** Classes merged onto the row of completion actions. */
   actionsClassName?: string;
 }
 
@@ -70,21 +85,24 @@ function ResponseAction({
   const reduce = useReducedMotion() ?? false;
 
   return (
-    <motion.button
-      type="button"
-      aria-label={label}
-      title={label}
-      aria-pressed={active}
-      onClick={onClick}
-      whileTap={reduce ? undefined : { scale: 0.9 }}
-      transition={SPRING_PRESS}
-      className={cn(
-        "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring grid size-7 place-items-center rounded-md transition-colors outline-none focus-visible:ring-2",
-        active && "bg-muted text-foreground",
-      )}
-    >
-      {children}
-    </motion.button>
+    <Tooltip content={label} side="top">
+      <motion.button
+        type="button"
+        aria-label={label}
+        aria-pressed={active}
+        onClick={onClick}
+        whileTap={reduce ? undefined : { scale: 0.95 }}
+        transition={SPRING_PRESS}
+        className={cn(
+          // A foreground tint, not bg-muted: muted is the bubble colour, so a
+          // muted hover would vanish inside a soft bubble.
+          "text-muted-foreground hover:bg-foreground/6 hover:text-foreground focus-visible:ring-ring grid size-7 place-items-center rounded-full transition-colors outline-none focus-visible:ring-2",
+          active && "bg-foreground/6 text-foreground",
+        )}
+      >
+        {children}
+      </motion.button>
+    </Tooltip>
   );
 }
 
@@ -112,11 +130,10 @@ export function StreamingResponse({
   const t = useMessages("streamingResponse", streamingResponseMessages, labels);
   const reduce = useReducedMotion() ?? false;
   const baseId = useId();
-  const [copied, setCopied] = useState(false);
+  const { copied, copy: handleCopy } = useCopy({ text: copyText, onCopy });
   const [internalFeedback, setInternalFeedback] =
     useState<StreamingResponseFeedback>(defaultFeedback);
   const [internalSourcesOpen, setInternalSourcesOpen] = useState(defaultSourcesOpen);
-  const copyTimer = useRef<number | undefined>(undefined);
   const currentFeedback = feedback ?? internalFeedback;
   const currentSourcesOpen = sourcesOpen ?? internalSourcesOpen;
   const streaming = status === "streaming";
@@ -127,22 +144,6 @@ export function StreamingResponse({
     showActions && !streaming && (canCopy || onRetry || complete || hasSources);
   const sourcesContentId = `${baseId}-sources`;
   const resolvedSourcePrefix = sourceIdPrefix ?? `response-source-${baseId.replace(/:/g, "")}`;
-
-  useEffect(
-    () => () => {
-      if (copyTimer.current) window.clearTimeout(copyTimer.current);
-    },
-    [],
-  );
-
-  const handleCopy = useCallback(async () => {
-    if (onCopy) await onCopy();
-    else if (copyText) await navigator.clipboard?.writeText(copyText);
-
-    setCopied(true);
-    if (copyTimer.current) window.clearTimeout(copyTimer.current);
-    copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
-  }, [copyText, onCopy]);
 
   const setFeedback = (next: Exclude<StreamingResponseFeedback, null>) => {
     const value = currentFeedback === next ? null : next;
@@ -182,7 +183,9 @@ export function StreamingResponse({
             <div className={cn("flex items-center gap-0.5", actionsClassName)}>
               {canCopy ? (
                 <ResponseAction label={copied ? t("copied") : t("copy")} onClick={handleCopy}>
-                  {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  <ActionIcon id={copied ? "copied" : "copy"}>
+                    {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                  </ActionIcon>
                 </ResponseAction>
               ) : null}
               {onRetry ? (
@@ -197,14 +200,23 @@ export function StreamingResponse({
                     active={currentFeedback === "up"}
                     onClick={() => setFeedback("up")}
                   >
-                    <ThumbsUp className="size-3.5" />
+                    {/* A chosen rating fills in, so the choice reads at a glance. */}
+                    <ActionIcon id={currentFeedback === "up" ? "up-on" : "up"}>
+                      <ThumbsUp
+                        className={cn("size-3.5", currentFeedback === "up" && "fill-current")}
+                      />
+                    </ActionIcon>
                   </ResponseAction>
                   <ResponseAction
                     label={t("notHelpful")}
                     active={currentFeedback === "down"}
                     onClick={() => setFeedback("down")}
                   >
-                    <ThumbsDown className="size-3.5" />
+                    <ActionIcon id={currentFeedback === "down" ? "down-on" : "down"}>
+                      <ThumbsDown
+                        className={cn("size-3.5", currentFeedback === "down" && "fill-current")}
+                      />
+                    </ActionIcon>
                   </ResponseAction>
                 </>
               ) : null}
@@ -214,7 +226,7 @@ export function StreamingResponse({
                   aria-expanded={currentSourcesOpen}
                   aria-controls={sourcesContentId}
                   onClick={() => setSourcesOpen(!currentSourcesOpen)}
-                  className="group text-muted-foreground hover:text-foreground focus-visible:ring-ring ml-1 inline-flex min-h-7 items-center gap-2 rounded-md px-1.5 text-xs transition-colors outline-none focus-visible:ring-2"
+                  className="group text-muted-foreground hover:text-foreground focus-visible:ring-ring ml-1 inline-flex min-h-7 items-center gap-2 rounded-full px-1.5 text-xs transition-colors outline-none focus-visible:ring-2"
                 >
                   <CitationStack citations={sources} />
                   <span className="tabular-nums">
@@ -239,7 +251,7 @@ export function StreamingResponse({
                 <CitationList
                   citations={sources}
                   idPrefix={resolvedSourcePrefix}
-                  className="bg-muted mt-2 rounded-xl p-2"
+                  className="border-border mt-2 rounded-2xl border p-2"
                 />
               </AgentDisclosure>
             ) : null}

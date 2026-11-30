@@ -1,18 +1,11 @@
 "use client";
 
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useStatusOpen } from "../../../hooks/use-status-open";
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from "../../../lib/ease";
 import { useMessages } from "../../../lib/i18n";
 import { AgentDisclosure } from "../agent-disclosure";
@@ -49,30 +42,6 @@ function formatDuration(duration: number, t: AgentActivityTranslate) {
   return remainder === 0
     ? t("minutes", { minutes })
     : t("minutesSeconds", { minutes, seconds: remainder });
-}
-
-function useControllableOpen({
-  open,
-  defaultOpen,
-  onOpenChange,
-}: {
-  open?: boolean;
-  defaultOpen: boolean;
-  onOpenChange?: (open: boolean) => void;
-}) {
-  const [internalOpen, setInternalOpen] = useState(defaultOpen);
-  const controlled = open !== undefined;
-  const currentOpen = open ?? internalOpen;
-
-  const setOpen = useCallback(
-    (next: boolean) => {
-      if (!controlled) setInternalOpen(next);
-      onOpenChange?.(next);
-    },
-    [controlled, onOpenChange],
-  );
-
-  return [currentOpen, setOpen] as const;
 }
 
 function getContentType(items: AgentActivityItem[]): AgentActivityContentType {
@@ -154,12 +123,15 @@ export function AgentActivity({
   const contentId = `${baseId}-content`;
   const contentRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
-  const previousStatus = useRef(status);
   const [contentHeight, setContentHeight] = useState(0);
-  const [currentOpen, setOpen] = useControllableOpen({
+  // When the work completes, the panel stays open or folds as asked.
+  const [currentOpen, setOpen] = useStatusOpen({
+    status,
     open,
     defaultOpen,
     onOpenChange,
+    decide: (previous, next) =>
+      previous === "working" && next === "complete" ? !collapseOnComplete : undefined,
   });
   const working = status === "working";
   const expanded = working || currentOpen;
@@ -181,13 +153,6 @@ export function AgentActivity({
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-
-  useEffect(() => {
-    if (previousStatus.current === "working" && status === "complete") {
-      setOpen(!collapseOnComplete);
-    }
-    previousStatus.current = status;
-  }, [collapseOnComplete, setOpen, status]);
 
   const toggle = () => {
     const next = !currentOpen;
@@ -229,7 +194,7 @@ export function AgentActivity({
           aria-expanded={expanded}
           aria-controls={contentId}
           onClick={toggle}
-          className="group text-muted-foreground hover:text-foreground focus-visible:ring-ring focus-visible:ring-offset-background flex h-7 min-w-0 items-center gap-1.5 rounded-md text-left font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+          className="group text-muted-foreground hover:text-foreground focus-visible:ring-ring focus-visible:ring-offset-background flex h-7 min-w-0 items-center gap-1.5 rounded-full text-left font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
         >
           <span className="truncate">
             {renderCompletedStatus

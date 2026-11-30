@@ -10,7 +10,9 @@ import { MultiSelectGroupContext, useMultiSelectContext } from "./context";
 
 export interface MultiSelectListProps {
   children: ReactNode;
+  /** Accessible name for the listbox. Default: "Options" */
   ariaLabel?: string;
+  /** Classes merged onto the scrolling listbox. */
   className?: string;
 }
 
@@ -23,7 +25,7 @@ export function MultiSelectList({ children, ariaLabel, className }: MultiSelectL
       aria-label={ariaLabel ?? context.t("listLabel")}
       aria-multiselectable="true"
       className={cn(
-        "relative isolate max-h-64 scrollbar-none overflow-y-auto overscroll-contain p-1.5 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
+        "relative isolate max-h-64 scrollbar-none overflow-y-auto overscroll-contain p-2 [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
         className,
       )}
     >
@@ -34,6 +36,7 @@ export function MultiSelectList({ children, ariaLabel, className }: MultiSelectL
 
 export interface MultiSelectGroupProps {
   children: ReactNode;
+  /** Classes merged onto the group fieldset. */
   className?: string;
 }
 
@@ -54,13 +57,14 @@ export function MultiSelectGroup({ children, className }: MultiSelectGroupProps)
 
 export interface MultiSelectLabelProps {
   children: ReactNode;
+  /** Classes merged onto the label element. */
   className?: string;
 }
 
 export function MultiSelectLabel({ children, className }: MultiSelectLabelProps) {
   const groupId = useContext(MultiSelectGroupContext);
   const labelClassName = cn(
-    "text-muted-foreground w-full px-2 py-1.5 text-[0.68rem] font-medium tracking-[0.12em] uppercase",
+    "text-muted-foreground w-full px-3 py-1.5 text-[11px] font-medium tracking-[0.12em] uppercase",
     className,
   );
   return groupId ? (
@@ -71,12 +75,18 @@ export function MultiSelectLabel({ children, className }: MultiSelectLabelProps)
 }
 
 export interface MultiSelectItemProps {
+  /** The option's value, added to or removed from the selection. */
   value: string;
   children: ReactNode;
+  /** Text for search and the trigger chip when the label is not plain text. */
   textValue?: string;
+  /** Extra words that match this option in search. */
   keywords?: string[];
+  /** Keeps the option visible but not selectable. Default: false */
   disabled?: boolean;
+  /** Called with the option's value when it is clicked, before it toggles. */
   onSelect?: (value: string) => void;
+  /** Classes merged onto the option row. */
   className?: string;
 }
 
@@ -141,7 +151,7 @@ export function MultiSelectItem({
         context.toggle(value);
       }}
       className={cn(
-        "relative flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors duration-150 outline-none",
+        "relative flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm transition-colors duration-150 outline-none",
         active || selected ? "text-foreground" : "text-muted-foreground",
         "disabled:pointer-events-none disabled:opacity-45",
         className,
@@ -151,7 +161,7 @@ export function MultiSelectItem({
         <motion.span
           aria-hidden="true"
           layoutId={context.activeLayoutId}
-          className="bg-muted absolute inset-0 -z-10 rounded-lg"
+          className="bg-foreground/[0.07] absolute inset-0 -z-10 rounded-lg"
           transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
         />
       ) : null}
@@ -174,6 +184,7 @@ export function MultiSelectItem({
 
 export interface MultiSelectEmptyProps {
   children?: ReactNode;
+  /** Classes merged onto the empty message. */
   className?: string;
 }
 
@@ -191,6 +202,7 @@ export function MultiSelectEmpty({ children, className }: MultiSelectEmptyProps)
 }
 
 export interface MultiSelectSeparatorProps {
+  /** Classes merged onto the separator line. */
   className?: string;
 }
 

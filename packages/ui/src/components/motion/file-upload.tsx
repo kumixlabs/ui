@@ -22,52 +22,87 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { cn } from "@kumix/utils";
 import { EASE_OUT } from "../../lib/ease";
 import { useLocale, useMessages } from "../../lib/i18n";
+import { Tooltip } from "./tooltip";
 
 export type FileUploadStatus = "queued" | "uploading" | "success" | "error";
 export type FileUploadVariant = "default" | "centered";
 
 export type FileUploadItem = {
+  /** Unique key for the row in the queue. */
   id: string;
+  /** File name shown on the row; its extension picks the icon and kind label. */
   name: string;
+  /** File size in bytes, shown next to the kind label. */
   size: number;
+  /** MIME type, used for the icon and kind label when the name has no extension. */
   type?: string;
+  /** Upload progress from 0 to 100. Success always shows 100. Default: 0 */
   progress?: number;
+  /** Upload state; sets the status icon, progress bar and retry button. Default: "queued" */
   status?: FileUploadStatus;
+  /** Message shown after the size when the status is `error`. */
   error?: string;
+  /** The picked File, kept for your upload code; the component does not read it. */
   file?: File;
 };
 
 export type FileUploadClassNames = {
+  /** The outer wrapper around the dropzone and queue. */
   root?: string;
+  /** The drop area with the browse pill. */
   dropzone?: string;
+  /** The list of file rows. */
   queue?: string;
+  /** One file row. */
   item?: string;
+  /** The round file icon at the start of a row. */
   leading?: string;
+  /** The column with the name, meta line and progress bar. */
   content?: string;
+  /** The file name text. */
   name?: string;
+  /** The kind, size and error line under the name. */
   meta?: string;
+  /** The progress bar track. */
   progress?: string;
+  /** The retry and remove buttons. */
   action?: string;
 };
 
 export interface FileUploadProps {
+  /** The file queue, for controlled use. */
   value?: FileUploadItem[];
+  /** The initial file queue when uncontrolled. */
   defaultValue?: FileUploadItem[];
+  /** Called with the full queue when files are added, removed or retried. */
   onValueChange?: (items: FileUploadItem[]) => void;
+  /** Called with the new items and their files after files are added. */
   onFilesAdded?: (items: FileUploadItem[], files: File[]) => void;
+  /** Called with the item when its remove button is pressed. */
   onRemove?: (item: FileUploadItem) => void;
+  /** Called with the item, reset to uploading, when its retry button is pressed. */
   onRetry?: (item: FileUploadItem) => void;
+  /** File types the picker allows, as in the input `accept` attribute. */
   accept?: string;
+  /** Allows picking or dropping more than 1 file at a time. Default: true */
   multiple?: boolean;
+  /** Most files allowed in the queue. No limit when unset. */
   maxFiles?: number;
+  /** Turns off the dropzone and file picker. Default: false */
   disabled?: boolean;
+  /** Dropzone layout: a row, or a stacked and centered block. Default: "default" */
   variant?: FileUploadVariant;
+  /** Heading inside the dropzone. Default: "Drop files here" */
   title?: string;
+  /** Line under the dropzone heading. Default: "Add files to the upload queue" */
   description?: string;
+  /** Text on the browse pill. Default: "Browse" */
   browseLabel?: string;
   /** Override any built-in string. `{name}` fills the per-file labels; `{count}` and `{max}` fill `limitDescription`. */
   labels?: Partial<FileUploadMessages>;
+  /** Classes merged onto the root element. */
   className?: string;
+  /** Classes for each part: root, dropzone, queue, item and its inner parts. */
   classNames?: FileUploadClassNames;
 }
 
@@ -291,7 +326,7 @@ function FileUploadRow({
       <div className="flex items-center gap-3">
         <div
           className={cn(
-            "bg-muted text-muted-foreground grid h-11 w-11 shrink-0 place-items-center rounded-xl",
+            "bg-muted text-muted-foreground grid h-11 w-11 shrink-0 place-items-center rounded-full",
             classNames?.leading,
           )}
         >
@@ -313,29 +348,33 @@ function FileUploadRow({
             <div className="flex shrink-0 items-center gap-1">
               <StatusIcon status={status} reduce={reduce} t={t} />
               {status === "error" ? (
+                <Tooltip content={t("retry", { name: item.name })} side="top">
+                  <button
+                    type="button"
+                    onClick={() => onRetry(item)}
+                    aria-label={t("retry", { name: item.name })}
+                    className={cn(
+                      "text-muted-foreground hover:bg-muted hover:text-foreground grid h-7 w-7 place-items-center rounded-full transition-colors duration-150 active:scale-95",
+                      classNames?.action,
+                    )}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                  </button>
+                </Tooltip>
+              ) : null}
+              <Tooltip content={t("remove", { name: item.name })} side="top">
                 <button
                   type="button"
-                  onClick={() => onRetry(item)}
-                  aria-label={t("retry", { name: item.name })}
+                  onClick={() => onRemove(item)}
+                  aria-label={t("remove", { name: item.name })}
                   className={cn(
                     "text-muted-foreground hover:bg-muted hover:text-foreground grid h-7 w-7 place-items-center rounded-full transition-colors duration-150 active:scale-95",
                     classNames?.action,
                   )}
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <X className="h-3.5 w-3.5" />
                 </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => onRemove(item)}
-                aria-label={t("remove", { name: item.name })}
-                className={cn(
-                  "text-muted-foreground hover:bg-muted hover:text-foreground grid h-7 w-7 place-items-center rounded-full transition-colors duration-150 active:scale-95",
-                  classNames?.action,
-                )}
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+              </Tooltip>
             </div>
           </div>
 
@@ -354,7 +393,7 @@ function FileUploadRow({
               <motion.div
                 className={cn(
                   "h-full rounded-full",
-                  status === "success" ? "bg-emerald-500" : "bg-foreground",
+                  status === "success" ? "bg-success" : "bg-primary",
                 )}
                 style={{
                   transformOrigin: "left",
@@ -508,7 +547,7 @@ export function FileUpload({
           addFiles(Array.from(event.dataTransfer.files));
         }}
         className={cn(
-          "group border-border bg-background relative flex w-full overflow-hidden rounded-3xl border border-dashed outline-none",
+          "group border-border bg-background relative flex w-full overflow-hidden rounded-2xl border border-dashed outline-none",
           "transition-[border-color,transform] duration-200 active:scale-[0.99]",
           "hover:border-foreground/40 focus-visible:ring-ring focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2",
           "data-[dragging=true]:border-foreground",
@@ -523,9 +562,7 @@ export function FileUpload({
           aria-hidden="true"
           className={cn(
             "bg-muted text-foreground grid shrink-0 place-items-center",
-            centered
-              ? "border-border h-16 w-16 rounded-[1.35rem] border"
-              : "h-14 w-14 rounded-[1.25rem]",
+            centered ? "border-border h-16 w-16 rounded-full border" : "h-14 w-14 rounded-full",
           )}
           animate={
             reduce
@@ -541,10 +578,7 @@ export function FileUpload({
 
         <span className={cn("min-w-0", centered ? "max-w-xs" : "flex-1")}>
           <span
-            className={cn(
-              "text-foreground block font-semibold",
-              centered ? "text-base" : "text-sm",
-            )}
+            className={cn("text-foreground block font-medium", centered ? "text-base" : "text-sm")}
           >
             {maxReached ? t("limitTitle") : (title ?? t("title"))}
           </span>
