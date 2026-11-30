@@ -228,7 +228,8 @@ packages/ui/
 ├── src/
 │   ├── components/ui/     # shadcn (Base UI, base-nova)
 │   ├── components/reui/   # ReUI (data-grid, gantt, …)
-│   ├── hooks/
+│   ├── hooks/             # hooks (use-mobile, use-focus-trap, use-listbox, …)
+│   ├── lib/               # shared utils + sounds/ (synthesized UI sound recipes)
 │   ├── style.css
 │   └── theme.css
 ├── scripts/fix-imports.mjs
