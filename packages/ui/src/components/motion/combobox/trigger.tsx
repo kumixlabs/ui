@@ -1,14 +1,16 @@
 "use client";
 
-import type {
-  InputHTMLAttributes,
-  KeyboardEvent as ReactKeyboardEvent,
-  ReactNode,
-  Ref,
+import {
+  type InputHTMLAttributes,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type Ref,
+  useMemo,
 } from "react";
 import { ChevronsUpDown, Search } from "lucide-react";
 
 import { cn } from "@kumix/utils";
+import { useTouchCapable } from "../../../hooks/use-touch-capable";
 import { mergeRefs } from "../../../lib/merge-refs";
 import { useComboboxContext } from "./context";
 
@@ -98,6 +100,9 @@ export function ComboboxInput({
   ...props
 }: ComboboxInputProps) {
   const context = useComboboxContext("ComboboxInput");
+  const { inputRef } = context;
+  const mergedRef = useMemo(() => mergeRefs(ref, inputRef), [ref, inputRef]);
+  const canTouch = useTouchCapable();
   const selectedLabel = context.labelFor(context.value);
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -138,7 +143,7 @@ export function ComboboxInput({
       <Search aria-hidden className="text-muted-foreground size-4 shrink-0" />
       <input
         {...props}
-        ref={mergeRefs(ref, context.inputRef)}
+        ref={mergedRef}
         id={context.inputId}
         role="combobox"
         aria-label={ariaLabel ?? context.t("inputLabel")}
@@ -172,7 +177,13 @@ export function ComboboxInput({
         }}
         onKeyDown={handleKeyDown}
         className={cn(
-          "text-foreground placeholder:text-muted-foreground h-10 min-w-0 flex-1 bg-transparent text-sm outline-none disabled:cursor-not-allowed",
+          "text-foreground placeholder:text-muted-foreground h-10 min-w-0 flex-1 bg-transparent outline-none disabled:cursor-not-allowed",
+          // Keep one font-size utility so caller classes can override it.
+          "text-(length:--combobox-input-size,--theme(--text-sm,inherit))/[--theme(--text-sm--line-height,inherit)]",
+          // iOS zooms on focus below 16px, even before hydration. The hook
+          // also detects touch on devices that report a fine pointer.
+          "any-pointer-coarse:[--combobox-input-size:max(16px,--theme(--text-base,1rem))]",
+          canTouch && "[--combobox-input-size:max(16px,--theme(--text-base,1rem))]",
           className,
         )}
       />
