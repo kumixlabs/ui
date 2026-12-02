@@ -689,6 +689,8 @@ export function TabsTrigger({
         }}
         className={cn(
           "relative isolate -mb-px inline-flex min-h-[44px] shrink-0 items-center px-3 pt-1 pb-2.5 text-sm font-medium whitespace-nowrap transition-colors",
+          // Drawn inside the tab, so the scrolling tab list cannot clip it.
+          "focus-visible:outline-muted-foreground rounded-lg outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid",
           active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
           className,
         )}
@@ -746,6 +748,11 @@ export function TabsTrigger({
         }}
         className={cn(
           "relative z-10 inline-flex items-center justify-center bg-transparent px-3.5 py-1.5 text-sm font-medium whitespace-nowrap outline-none",
+          // The selection pill shows which tab is chosen, not which has focus,
+          // so keyboard focus gets its own mark, drawn inside the tab so the
+          // scrolling tab list cannot clip it. A mid gray reads on the page
+          // and on the selected pill's fill in both themes.
+          "focus-visible:outline-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid",
           "text-muted-foreground hover:text-foreground rounded-full",
           className,
         )}

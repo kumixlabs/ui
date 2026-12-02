@@ -5,11 +5,11 @@
 ### Minor Changes
 
 - [`713cdc7`](https://github.com/kumixlabs/ui/commit/713cdc75285646efdf25d5d60d74a7852911d986) Thanks [@kumixio](https://github.com/kumixio)! - Added `motion/qr-code` — `AnimatedQrCode`, a canvas QR that builds in as a swarm of pieces, a spreading ripple, a scan sweep or rising smoke, and plays the build backwards on `shown={false}`. Encodes with `uqr` (new optional peer); exports `qrCodeMessages` and the `QrCodeVariant`/`QrCodeOrigin`/`AnimatedQrCodeProps` types. Reduced motion falls back to a plain fade.
-  
+
   Fixed: `motion/tooltip` closes when its anchor becomes `inert` (watched with a `MutationObserver`, including ancestors and detached anchors), so a label no longer stays visible over a modal or inert region; `open`/`onOpenChange` now describe the request while `inert` anchors force the rendered state.
-  
+
   Fixed: `useDismiss` accepts `layerRef` so an overlay can register a different boundary (the portaled panel) for other layers' outside presses and focus traps, which `motion/tooltip` uses to let overlays above it own Escape and Tab.
-  
+
   Fixed: `motion/combobox` input keeps a single font-size utility so caller classes override it, and sizes to at least 16px on coarse pointers or touch devices to stop iOS zooming on focus.
 
 ## 0.7.0
@@ -17,11 +17,11 @@
 ### Minor Changes
 
 - [`afbd82b`](https://github.com/kumixlabs/ui/commit/afbd82b1f6797f9441ae60297e93b9a13f35196e) Thanks [@kumixio](https://github.com/kumixio)! - Added motion components: `add-to-cart`, `animated-sidebar/*`, `animated-toast-stack/*`, `attachment-upload/*`, `bookmark-button`, `click-burst`, `confetti`, `copy-button`, `delete-button`, `download-button`, `dropdown-menu/*`, `follow-button`, `like-button`, `lock-toggle`, `message-status`, `mute-toggle`, `notification-bell`, `poll-vote`, `reaction-picker`, `refresh-button`, `send-button`, `share-button`, `star-rating`, `status-icon`, `text-morph`, `upvote-button`, `wave-reveal`; agents components `ai-sidebar/*`, `clip-resize-frame`, `context-meter`, `icon-swap`, `voice-note`; and parts for existing `combobox/*`, `date-range-picker/*`, `menu/*`.
-  
+
   Added synthesized UI sounds: `SoundProvider`/`useSound` from `lib/sound`, one recipe per file under `lib/sounds/*`, with `lib/layers`, `lib/scroll-lock`, `lib/merge-refs`, `lib/color`, `lib/touch` helpers. Sounds are on by default — wrap the app in `<SoundProvider enabled={false}>` to mute.
-  
+
   Added hooks `use-controllable`, `use-copy`, `use-status-open`. Updated reui (`cascader`, `event-calendar`, `filters`, `gantt`, `code-block`, `tree`, …), charts (`xy` model/scale/axis infra) and existing hooks (`use-dismiss` layer stack + `outsidePress`/`focusOutside`, `use-slider`, `use-focus-trap`, `use-modal-scope`).
-  
+
   Fixed: `dir/index.tsx` entries (`motion/multi-select`, `motion/wallet-card`, `motion/button`, `motion/table`, `motion/availability-scheduler`, `agents/agent-activity`, `agents/approval-card`) now resolve at `@kumix/ui/<group>/<dir>` as documented — the undocumented `.../<dir>/index` path no longer exists. Replaced all `@/` alias imports with relative paths; refreshed README, AGENTS and CONTRIBUTING to match the current layout.
 
 ## 0.6.0

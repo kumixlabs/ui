@@ -96,7 +96,7 @@ export function ToastBody({
     <span
       className={cn(
         // A foreground tint, not bg-muted: muted is the card colour in dark mode.
-        "bg-foreground/[0.06] relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
+        "bg-foreground/6 relative inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
         STATUS_COLOR[status],
         details && "mt-0.5",
         classNames?.iconWrap,
@@ -112,7 +112,7 @@ export function ToastBody({
 
   const count =
     others > 0 ? (
-      <span className="bg-foreground/[0.06] text-muted-foreground inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-medium tabular-nums">
+      <span className="bg-foreground/6 text-muted-foreground inline-flex h-5 shrink-0 items-center rounded-full px-1.5 text-[11px] font-medium tabular-nums">
         <span aria-hidden="true">+{others}</span>
         <span className="sr-only">{moreLabel}</span>
       </span>
@@ -120,15 +120,23 @@ export function ToastBody({
 
   if (compact) {
     return (
-      <div className="flex h-10 items-center gap-2 pr-3 pl-1.5">
+      // At least the 40px pill; a long title grows it to two lines.
+      <div className="flex min-h-10 items-center gap-2 py-1.5 pr-3 pl-1.5">
         {chip}
         <span
           className={cn(
-            "text-foreground relative max-w-[15rem] truncate text-sm font-medium",
+            "text-foreground relative max-w-[15rem] min-w-0 text-sm leading-5 font-medium",
             classNames?.title,
           )}
         >
-          <Swap id={`${status}-${String(toast.title)}`} reduce={reduce}>
+          {/* The clamp sits on the block that holds the text: set on the outer
+              span, it would clip the block child with no ellipsis. Two lines,
+              like the description; break-words keeps a long key inside. */}
+          <Swap
+            id={`${status}-${String(toast.title)}`}
+            reduce={reduce}
+            className="line-clamp-2 min-w-0 wrap-break-word"
+          >
             {toast.title}
           </Swap>
         </span>
@@ -143,11 +151,12 @@ export function ToastBody({
       <div className={cn("relative min-w-0 flex-1", classNames?.content)}>
         {/* The count rides the title line, so the description keeps the full
             width and wraps the same whether the island is open or not. */}
-        <div className="relative flex min-w-0 items-center gap-1.5">
+        {/* Top-aligned so the count stays on the first line of a two-line title. */}
+        <div className="relative flex min-w-0 items-start gap-1.5">
           <Swap id={`${status}-${String(toast.title)}`} reduce={reduce}>
             <span
               className={cn(
-                "text-foreground block truncate text-sm leading-5 font-medium",
+                "text-foreground line-clamp-2 text-sm leading-5 font-medium wrap-break-word",
                 classNames?.title,
               )}
             >
@@ -175,7 +184,7 @@ export function ToastBody({
             type="button"
             onClick={() => toast.action?.onClick(toast)}
             className={cn(
-              "bg-foreground/[0.06] text-foreground hover:bg-foreground/[0.1] mt-2 inline-flex h-7 items-center rounded-full px-3 text-xs font-medium transition-colors",
+              "bg-foreground/6 text-foreground hover:bg-foreground/10 mt-2 inline-flex h-7 items-center rounded-full px-3 text-xs font-medium transition-colors",
               classNames?.action,
             )}
           >
@@ -190,7 +199,7 @@ export function ToastBody({
             onClick={() => onDismiss?.(toast.id)}
             aria-label={dismissLabel}
             className={cn(
-              "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors",
+              "text-muted-foreground hover:bg-foreground/6 hover:text-foreground inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors",
               classNames?.close,
             )}
           >
