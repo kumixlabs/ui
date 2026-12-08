@@ -32,11 +32,11 @@
     "@types/node": "^26.6.11",
     "@types/react-dom": "^19.3.0",
     "husky": "^9.1.7",
-    "lint-staged": "^17.6.3",
+    "lint-staged": "^17.7.0",
     "publint": "^0.3.25",
     "react-dom": "^19.3.1",
     "rimraf": "^6.1.4",
-    "turbo": "^2.11.13",
+    "turbo": "^2.11.14",
     "typescript": "catalog:"
   },
   "workspaces": {
