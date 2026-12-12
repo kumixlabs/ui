@@ -1,5 +1,11 @@
 # @kumix/ui
 
+## 0.10.0
+
+### Minor Changes
+
+- [`65dd712`](https://github.com/kumixlabs/ui/commit/65dd7123cef93b58c40ecb2c8c7d9b63f41ebba8) Thanks [@lukmanaviccena](https://github.com/lukmanaviccena)! - Add six Motion components: `BackToTop`, `ClapButton`, `PasswordReveal`, `PinButton`, `ResendButton`, and `TaskCheck`. Import each from its own `@kumix/ui/motion/*` subpath.
+
 ## 0.9.0
 
 ### Minor Changes
