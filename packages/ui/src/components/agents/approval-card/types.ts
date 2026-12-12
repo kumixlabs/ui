@@ -5,12 +5,7 @@ import type { ReactNode } from "react";
 import type { ApprovalCardMessages } from "./messages";
 
 export type ApprovalCardStatus =
-  | "pending"
-  | "submitting"
-  | "approved"
-  | "rejected"
-  | "changes-requested"
-  | "answered";
+  "pending" | "submitting" | "approved" | "rejected" | "changes-requested" | "answered";
 
 export interface ApprovalCardOption {
   /** Value stored in the answer's `selected` list when picked. */

@@ -13,12 +13,7 @@ import { ActionSwapIcon } from "./action-swap";
 export type ThemeVariant = "rectangle" | "circle" | "circle-blur" | "blinds";
 
 export type RectStart =
-  | "top-left"
-  | "top-right"
-  | "bottom-left"
-  | "bottom-right"
-  | "center"
-  | "bottom-up";
+  "top-left" | "top-right" | "bottom-left" | "bottom-right" | "center" | "bottom-up";
 
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const themeToggleMessages = {

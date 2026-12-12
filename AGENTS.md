@@ -3,7 +3,7 @@
 ## Tooling & Setup
 
 - **Always use `bun`, never `npm`/`yarn`.** Package manager is `bun@1.4.5`.
-- TS version is locked via root workspaces `catalog` to `6.0.3`. Depend on it as `"typescript": "catalog:"`.
+- TypeScript is a root-only devDependency. Workspaces use the root `tsc`.
 
 ## Package Layout & Architecture
 
@@ -20,6 +20,10 @@
   - CSS styles (`style.css` and `theme.css`) are hand-written and copied to `dist/` via `build:css`.
   - **Peer deps**: 6 required (`react`, `@kumix/utils`, `@base-ui/react`, `class-variance-authority`, `lucide-react`, `motion`); 23 optional via `peerDependenciesMeta`. When adding a component that needs a new dep, add it to both `devDependencies` and `peerDependencies`, and mark it optional in `peerDependenciesMeta` unless it's universally needed.
 - `packages/mcp` (`@kumix/mcp`): Private MCP server for package/component discovery. Ignored by changesets.
+
+## Maintaining the agent skill
+
+Start with [skills/SKILL.md](skills/SKILL.md) when helping consumers use `@kumix/ui`. When a public import, prop, hook, or setup step changes, update the matching guide under [skills/references/](skills/references/) alongside the package README. Verify examples against the package exports; consumers may have an older release installed.
 
 ## Export Map (`package.json`)
 
@@ -62,7 +66,7 @@ bun run lint:fix            # fix lint errors
 
 ## CI/CD & Changesets
 
-- PR pipeline: `build` -> `lint` -> `types:check`.
+- PR pipeline: `build` -> `lint` -> `types:check` -> `test`.
 - Releases: Auto-versioned via changesets, published using `./scripts/publish.sh` (skips private packages, idempotent).
 - Commits must use conventional commit prefix, e.g. `feat(ui): add input component`.
 - Biome rules: 2-space indentation, double quotes, semicolons.

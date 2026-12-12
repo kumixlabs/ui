@@ -23,8 +23,7 @@ export interface PriceHistoryPoint {
 }
 
 export type PriceTargetFanActive =
-  | { type: "history"; date: string }
-  | { type: "target"; key: string };
+  { type: "history"; date: string } | { type: "target"; key: string };
 
 export interface PriceTargetFanProps {
   /** Accessible name of the chart. */

@@ -91,7 +91,7 @@ export function Checkbox({
         transition={SPRING_PRESS}
         data-state={checked ? "checked" : indeterminate ? "indeterminate" : "unchecked"}
         className={cn(
-          "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors duration-200 outline-none",
+          "relative inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors duration-200 outline-none",
           "focus-visible:ring-ring focus-visible:ring-offset-background focus-visible:ring-2 focus-visible:ring-offset-2",
           "disabled:cursor-not-allowed disabled:opacity-60",
           showMark
@@ -103,6 +103,8 @@ export function Checkbox({
           {showMark ? (
             <motion.svg
               key={indeterminate ? "indeterminate" : "checked"}
+              // Stacked, so the outgoing and incoming marks overlap instead of sitting side by side.
+              className="absolute inset-0 m-auto"
               width="12"
               height="12"
               viewBox="0 0 24 24"

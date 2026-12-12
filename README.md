@@ -64,7 +64,11 @@ After `shadcn` / `@reui` / `@beui` CLI adds (from `packages/ui`):
 node scripts/fix-imports.mjs
 ```
 
-CI (PR / release): **build → lint → types:check**. No unit test suite.
+CI (PR / release): **build → lint → types:check → test**. `bun run test` runs the MCP smoke test.
+
+## Agent skill
+
+The [Kumix UI skill](skills/SKILL.md) helps coding agents choose components, resolve per-file imports, and compose interfaces with the installed version of `@kumix/ui`. Its [references](skills/references/) cover setup, components, hooks, and usage patterns. It is documentation, not a runtime dependency.
 
 ## Layout
 

@@ -1,13 +1,11 @@
 name: "Checks"
-description: "Setup Bun, install, build, lint, types"
+description: "Setup Bun, install, build, lint, types, test"
 
 runs:
   using: "composite"
   steps:
     - name: Setup Bun
-      uses: oven-sh/setup-bun@v2
-      with:
-        bun-version: latest
+      uses: oven-sh/setup-bun@v2 # version comes from package.json "packageManager"; do not override
 
     - name: Setup Bun cache
       uses: actions/cache@v6
@@ -32,3 +30,7 @@ runs:
     - name: Check Types
       shell: bash
       run: bun run types:check
+
+    - name: Test
+      shell: bash
+      run: bun run test

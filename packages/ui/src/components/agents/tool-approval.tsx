@@ -13,13 +13,7 @@ import { AgentDisclosure } from "./agent-disclosure";
 import { IconSwap } from "./icon-swap";
 
 export type ToolApprovalStatus =
-  | "pending"
-  | "approving"
-  | "approved"
-  | "denied"
-  | "running"
-  | "complete"
-  | "error";
+  "pending" | "approving" | "approved" | "denied" | "running" | "complete" | "error";
 
 /** English defaults. Override per instance with `labels`, or app-wide with `LocaleProvider`. */
 export const toolApprovalMessages = {

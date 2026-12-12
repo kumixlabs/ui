@@ -295,6 +295,7 @@ class KumixUiMCPServer {
     const pkg = packages.get(packageName);
     if (!pkg) {
       return {
+        isError: true,
         content: [
           {
             type: "text" as const,
@@ -416,6 +417,7 @@ class KumixUiMCPServer {
     const pkg = packages.get(packageName);
     if (!pkg) {
       return {
+        isError: true,
         content: [
           {
             type: "text" as const,
@@ -432,6 +434,7 @@ class KumixUiMCPServer {
     const allowedExtensions = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
     if (!allowedExtensions.has(extname(resolvedPath).toLowerCase())) {
       return {
+        isError: true,
         content: [
           {
             type: "text" as const,
@@ -451,6 +454,7 @@ class KumixUiMCPServer {
 
     if (resolvedPath !== baseRoot && !resolvedPath.startsWith(`${baseRoot}${sep}`)) {
       return {
+        isError: true,
         content: [
           {
             type: "text" as const,
@@ -495,6 +499,7 @@ class KumixUiMCPServer {
     } catch (error) {
       console.error(`[mcp] read_component_code failed for ${packageName}/${componentPath}:`, error);
       return {
+        isError: true,
         content: [
           {
             type: "text" as const,
@@ -521,6 +526,7 @@ class KumixUiMCPServer {
     const pkg = packages.get(packageName);
     if (!pkg) {
       return {
+        isError: true,
         content: [
           {
             type: "text" as const,

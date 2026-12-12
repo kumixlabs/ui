@@ -239,7 +239,9 @@ export function MessageMarker({ className, ...props }: MessageMarkerProps) {
     <div
       data-slot="message-marker"
       className={cn(
-        "bg-muted/70 text-muted-foreground mx-auto flex w-fit max-w-[88%] items-center gap-1.5 rounded-full px-2.5 py-1 text-center text-xs",
+        // 12px is half the one-line height (16px line, 8px padding): a short
+        // marker reads as a pill, a wrapped one gets rounded corners.
+        "bg-muted/70 text-muted-foreground mx-auto flex w-fit max-w-[88%] items-center gap-1.5 rounded-[12px] px-2.5 py-1 text-center text-xs",
         className,
       )}
       {...props}

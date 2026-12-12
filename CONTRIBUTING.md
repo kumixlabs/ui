@@ -152,7 +152,7 @@ test(package): add basic type check script
 
 ### Checks
 
-**All changes must pass the following** before submitting (no unit test suite):
+**All changes must pass the following** before submitting, including the MCP smoke test (`bun run test`):
 
 ```bash
 bun run build
