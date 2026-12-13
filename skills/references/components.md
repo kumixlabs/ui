@@ -173,6 +173,15 @@ import { GanttView } from "@kumix/ui/reui/gantt/gantt-view";
 
 ## beUI Motion modules
 
+| Module            | Component        |
+| ----------------- | ---------------- |
+| `back-to-top`     | `BackToTop`      |
+| `clap-button`     | `ClapButton`     |
+| `password-reveal` | `PasswordReveal` |
+| `pin-button`      | `PinButton`      |
+| `resend-button`   | `ResendButton`   |
+| `task-check`      | `TaskCheck`      |
+
 Import pattern: `@kumix/ui/motion/<module>`. All components use `motion/react`
 and respect `prefers-reduced-motion`. Docs: [beui.dev](https://beui.dev/components/motion).
 

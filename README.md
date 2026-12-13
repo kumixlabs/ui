@@ -72,11 +72,13 @@ The [Kumix UI skill](skills/SKILL.md) helps coding agents choose components, res
 
 ## Layout
 
+See the [Motion component inventory](skills/references/components.md#beui-motion-modules) for module names and exports.
+
 ```
 packages/ui/src/
   components/ui/       # shadcn
   components/reui/     # reui (data-grid w/ spreadsheet cell selection & i18n, event-calendar, gantt, code-block, …)
-  components/motion/   # beui (tilt-card, morphing-modal, morphing-tabs, breadcrumb, card, color-selector, color-picker, morphing-search-chips, loader, shader-background, file-tree, multi-select, adaptive-stepper, liquid, timeline, avatar-group, card-dealer, pagination, crash, mines, plinko, slide-game, before-after-slider, bookshelf, dropdown-menu, flight-seat-map, swipe-deck, casino/*, not-found/*, date-range-picker/*, animated-sidebar/*, attachment-upload/*, menu/*, tooltip/*, …)
+  components/motion/   # beUI animated components
   components/agents/   # beui AI agents (prompt-input, message-scroller, todo-list, code-block, ai-sidebar, context-meter, voice-note, …)
   components/charts/   # charts (bar, bump, candlestick, composition, donut, funnel, heatmap, line, order-book, price-target-fan, sankey, sparkline, …)
   components/custom/   # hand-written (confirm-dialog, toast, …)

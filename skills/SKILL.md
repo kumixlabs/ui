@@ -18,11 +18,7 @@ discovery/API aid, but their latest export may not exist in an older consumer
 lockfile. Confirm the consumer version and resolve/typecheck the chosen import;
 upgrade deliberately when the required export is newer.
 
-When working in the Kumix UI repository itself, use its local `packages/ui`
-source. A maintainer checkout may exist at
-`D:/PROJECTS/KUMIX/labs/ui/packages/ui` (Windows) or
-`/home/lukmanaviccena/projects/kumix/labs/ui/packages/ui` (Linux), but never
-assume that either path exists in another project or environment.
+In this repository, use `packages/ui` relative to the repository root. In a consumer project, use the installed `@kumix/ui` package.
 
 Upstream Shadcn, ReUI, and beUI documentation helps with concepts and
 discovery, but the installed package API wins for names, paths, props, events,

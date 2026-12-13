@@ -47,12 +47,12 @@ export function NotFoundSpotlight({
       <motion.div
         ref={ref}
         onMouseMove={onMove}
-        className="border-border relative isolate flex aspect-[16/9] w-full max-w-xl items-center justify-center overflow-hidden rounded-3xl border bg-neutral-950"
+        className="border-border relative isolate flex aspect-16/9 w-full max-w-xl items-center justify-center overflow-hidden rounded-3xl border bg-neutral-950"
       >
         {/* Dim base layer. */}
         <span
           aria-hidden
-          className="[font-size:clamp(5rem,16vw,10rem)] leading-none font-semibold tracking-tighter text-white/10 select-none"
+          className="text-[clamp(5rem,16vw,10rem)] leading-none font-semibold tracking-tighter text-white/10 select-none"
         >
           {code}
         </span>
@@ -61,7 +61,7 @@ export function NotFoundSpotlight({
           aria-label={code}
           style={enabled ? { WebkitMaskImage: mask, maskImage: mask } : undefined}
           className={cn(
-            "absolute [font-size:clamp(5rem,16vw,10rem)] leading-none font-semibold tracking-tighter text-white select-none",
+            "absolute text-[clamp(5rem,16vw,10rem)] leading-none font-semibold tracking-tighter text-white select-none",
             !enabled && "text-white/90",
           )}
         >

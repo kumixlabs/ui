@@ -158,7 +158,7 @@ test(package): add basic type check script
 bun run build
 bun run lint
 bun run types:check
-bun run format
+bun run test
 ```
 
 Make sure:
@@ -202,9 +202,9 @@ Make sure:
 ### Pull Request Checklist
 
 - [ ] Code follows the project's style guidelines
-- [ ] All checks pass (`bun run types:check`)
+- [ ] Lint, type checks, and tests pass (`bun run lint`, `bun run types:check`, `bun run test`)
 - [ ] Build succeeds (`bun run build`)
-- [ ] Code is properly formatted (`bun run format`)
+- [ ] Formatting passes without rewriting files (`bun run format:check`)
 - [ ] Commit messages follow conventional commits
 - [ ] Documentation is updated (if needed)
 - [ ] No breaking changes (or clearly documented if necessary)
