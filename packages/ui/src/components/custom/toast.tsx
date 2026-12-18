@@ -97,6 +97,7 @@ export function ToastContainer({
       position={position}
       placement="fixed"
       maxVisible={maxVisible}
+      duration={defaultDuration}
       {...props}
     />
   );

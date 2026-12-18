@@ -37,8 +37,8 @@
     "publint": "^0.3.25",
     "react-dom": "^19.3.1",
     "rimraf": "^6.1.5",
-    "turbo": "^2.11.14",
-    "typescript": "^7.0.2"
+    "turbo": "^2.11.17",
+    "typescript": "^7.1.2"
   },
   "workspaces": {
     "packages": [

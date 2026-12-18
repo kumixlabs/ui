@@ -26,6 +26,7 @@ import { cn } from "@kumix/utils";
 import { type DismissReason, useDismiss } from "../../hooks/use-dismiss";
 import { useHoverGesture } from "../../hooks/use-hover-gesture";
 import { useTapGesture } from "../../hooks/use-tap-gesture";
+import { devWarn } from "../../lib/dev-warn";
 import { assignRef } from "../../lib/merge-refs";
 import { focusFromKeyboard, graceArea, inBox, inPolygon, watchModality } from "./tooltip/grace";
 import { TooltipArrow, TooltipPositioner } from "./tooltip/positioner";
@@ -580,8 +581,8 @@ export function TooltipTrigger({ asChild = false, children, ref, ...props }: Too
   );
 
   useEffect(() => {
-    if (process.env.NODE_ENV !== "production" && child && !attached.current) {
-      console.warn(
+    if (child && !attached.current) {
+      devWarn(
         "TooltipTrigger: the child did not attach a ref, so the tooltip has nothing to listen to. Render a DOM element or a component that passes `ref` through.",
       );
     }

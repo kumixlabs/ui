@@ -42,7 +42,7 @@ export interface PredictionMarketCardOutcome {
 export interface PredictionMarketCardSelection {
   /** The `id` of the outcome that was picked. */
   outcomeId: string;
-  /** The side picked. The card's outcome buttons always send "yes". */
+  /** The side picked: the button's own label, "yes" on the 1st, 3rd, … outcome and "no" on the others. */
   side: "yes" | "no";
 }
 
@@ -137,7 +137,7 @@ export function PredictionMarketCard({
         <div className="min-w-0 flex-1">
           <h3
             id={titleId}
-            className="font-display text-base leading-snug font-medium tracking-tight break-words"
+            className="font-display text-base leading-snug font-medium tracking-tight wrap-break-word"
           >
             {title}
           </h3>
@@ -167,7 +167,7 @@ export function PredictionMarketCard({
                     {outcome.icon}
                   </span>
                 )}
-                <span className="min-w-0 flex-1 text-sm font-medium break-words">
+                <span className="min-w-0 flex-1 text-sm font-medium wrap-break-word">
                   {outcome.label}
                 </span>
                 <Tooltip
@@ -188,7 +188,12 @@ export function PredictionMarketCard({
                   positive={index % 2 === 0}
                   outcome={outcome}
                   t={t}
-                  onClick={() => onOutcomeClick?.({ outcomeId: outcome.id, side: "yes" })}
+                  onClick={() =>
+                    onOutcomeClick?.({
+                      outcomeId: outcome.id,
+                      side: index % 2 === 0 ? "yes" : "no",
+                    })
+                  }
                 />
               </div>
               <div aria-hidden className="h-0.5 w-24 overflow-hidden rounded-full">

@@ -97,6 +97,10 @@ values instead of weakening types or preserving an invalid prop.
 When searching, do not filter to `ui` first. Search all Kumix categories,
 prefer an exact `reui` match, then fall back to `ui`, then `motion`.
 
+### Toast APIs
+
+Pair `Toaster` with `toast` from `@kumix/ui/motion/animated-toast-stack`, or `ToastContainer` with the helpers from `@kumix/ui/custom/toast`. Do not mix pairs: they use separate queues. Set `defaultDuration` on `ToastContainer` or set a duration per toast in milliseconds; `0` disables auto-dismiss.
+
 ### Motion overlap note
 
 Some motion components share names with `ui` components (`card`, `checkbox`,

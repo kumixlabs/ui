@@ -78,7 +78,7 @@ export function AnimatedSidebarMenuButton({
         <motion.span
           layoutId={context.layoutId}
           transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
-          className="bg-muted absolute inset-0 rounded-full"
+          className="bg-muted absolute inset-0 rounded-[inherit]"
         />
       ) : null}
       {icon ? (

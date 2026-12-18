@@ -5,6 +5,7 @@ import { type LucideIcon, Volume2, VolumeX, Zap, ZapOff } from "lucide-react";
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { devWarn } from "../../lib/dev-warn";
 import { EASE_IN, EASE_OUT } from "../../lib/ease";
 import { useMessages } from "../../lib/i18n";
 import { createTickPlayer } from "../../lib/tick-sound";
@@ -207,8 +208,7 @@ export function Plinko({
   const rows = values.length - 1;
   const invalid = values.length < 2;
   useEffect(() => {
-    if (process.env.NODE_ENV !== "production" && invalid)
-      console.warn("Plinko needs at least 2 slots; it renders nothing until it has them.");
+    if (invalid) devWarn("Plinko needs at least 2 slots; it renders nothing until it has them.");
   }, [invalid]);
 
   // A new board size makes every ball in flight point at pegs that moved, so

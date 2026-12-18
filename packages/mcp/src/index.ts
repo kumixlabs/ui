@@ -324,6 +324,10 @@ class KumixUiMCPServer {
             reui: 'import { Kanban } from "@kumix/ui/reui/kanban"',
             motion: 'import { TiltCard } from "@kumix/ui/motion/tilt-card"',
             multiSelect: 'import { MultiSelect } from "@kumix/ui/motion/multi-select"',
+            liquidActionMenu:
+              'import { LiquidActionMenu } from "@kumix/ui/motion/liquid-action-menu"',
+            motionToast: 'import { Toaster, toast } from "@kumix/ui/motion/animated-toast-stack"',
+            customToast: 'import { ToastContainer, toastSuccess } from "@kumix/ui/custom/toast"',
             charts: 'import { Treemap } from "@kumix/ui/charts/treemap"',
             agents: 'import { PromptInput } from "@kumix/ui/agents/prompt-input"',
             dataGrid: 'import { DataGrid } from "@kumix/ui/reui/data-grid/data-grid"',
@@ -652,6 +656,35 @@ export function Example() {
       return `// ${matched.path} is an internal part (bundled into its entry, not importable).`;
     }
     if (matched) {
+      if (matched.importPath === "@kumix/ui/motion/animated-toast-stack") {
+        return `import { Toaster, toast } from "@kumix/ui/motion/animated-toast-stack";
+
+// Mount <Toaster /> once. Its queue is separate from custom/toast.
+export function Example() {
+  return <>
+    <Toaster />
+    <button type="button" onClick={() => toast.success("Saved")}>Notify</button>
+  </>;
+}`;
+      }
+      if (matched.importPath === "@kumix/ui/custom/toast") {
+        return `import { ToastContainer, toastSuccess } from "@kumix/ui/custom/toast";
+
+// Mount <ToastContainer /> once. Its helpers do not publish to beUI Toaster.
+export function Example() {
+  return <>
+    <ToastContainer defaultDuration={5000} />
+    <button type="button" onClick={() => toastSuccess({ message: "Saved" })}>Notify</button>
+  </>;
+}`;
+      }
+      if (matched.importPath === "@kumix/ui/motion/liquid-action-menu") {
+        return `import { LiquidActionMenu } from "@kumix/ui/motion/liquid-action-menu";
+
+export function Example({ onEdit }: { onEdit: () => void }) {
+  return <LiquidActionMenu items={[{ id: "edit", label: "Edit", onSelect: onEdit }]} />;
+}`;
+      }
       if (matched.category === "hooks" || matched.category === "lib") {
         return `// ${matched.path} (${matched.category})
 import { /* named export from file */ } from "${matched.importPath}";

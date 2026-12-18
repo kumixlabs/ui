@@ -30,6 +30,9 @@ Scans `packages/**/package.json` at runtime (skips `@kumix/mcp`, `node_modules`,
 @kumix/ui/ui/button
 @kumix/ui/reui/kanban
 @kumix/ui/motion/tilt-card
+@kumix/ui/motion/liquid-action-menu
+@kumix/ui/motion/animated-toast-stack
+@kumix/ui/custom/toast
 @kumix/ui/charts/treemap
 @kumix/ui/agents/prompt-input
 @kumix/ui/custom/confirm-dialog
@@ -43,6 +46,8 @@ Scans `packages/**/package.json` at runtime (skips `@kumix/mcp`, `node_modules`,
 Same names can exist in multiple categories (e.g. `alert`, `badge`, `checkbox`, `code-block`, `table`). `find_component` and `get_usage_example` return **all** matches (`matches[]` + `importPath` per entry).
 
 `importPath` follows the package export map: `dir/index.tsx` → `@kumix/ui/<group>/<dir>`. Internal `.ts` parts under `components/` (`context.ts`, `model.ts`, …) are not tsdown entries — their `importPath` is the entry component that bundles them, or `""` when there is none.
+
+Pair `Toaster` with `toast` from `motion/animated-toast-stack`, or `ToastContainer` with `toastSuccess` and the other helpers from `custom/toast`. These queues are separate.
 
 ## Setup
 

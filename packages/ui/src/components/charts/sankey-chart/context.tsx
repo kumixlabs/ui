@@ -16,6 +16,7 @@ import { useReducedMotion } from "motion/react";
 
 import { useHoverCapable } from "../../../hooks/use-hover-capable";
 import { useRowCursor } from "../../../hooks/use-row-cursor";
+import { devWarn } from "../../../lib/dev-warn";
 import { useMessages } from "../../../lib/i18n";
 import { useInspection } from "../xy/use-inspection";
 import { type SankeyChartMessages, sankeyChartMessages } from "./messages";
@@ -76,10 +77,9 @@ export function useSankeyModel({
   const label = customLabel ?? t("label");
   const data = useMemo(() => cleanSankey(nodes, links), [nodes, links]);
   useEffect(() => {
-    if (process.env.NODE_ENV === "production") return;
     const { invalid, cycle } = data.dropped;
     if (invalid.length || cycle.length)
-      console.warn(
+      devWarn(
         `SankeyChart left out ${invalid.length} invalid and ${cycle.length} loop-closing link(s).`,
         { invalid, cycle },
       );

@@ -38,6 +38,8 @@ import "@kumix/ui/css";
 import "@kumix/ui/theme";
 ```
 
+For app-wide notifications, pair `Toaster` with `toast` from `@kumix/ui/motion/animated-toast-stack`, or pair `ToastContainer` with the helpers from `@kumix/ui/custom/toast`. The two pairs use separate queues.
+
 See [packages/ui/README.md](./packages/ui/README.md) for full import map, peers, and component lists.
 
 ## Development
