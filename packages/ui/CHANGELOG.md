@@ -1,5 +1,11 @@
 # @kumix/ui
 
+## 0.10.1
+
+### Patch Changes
+
+- [`58edfe6`](https://github.com/kumixlabs/ui/commit/58edfe69539a73107855915b9cdaa151dba9a380) Thanks [@lukmanaviccena](https://github.com/lukmanaviccena)! - Fix `ToastContainer` so `defaultDuration` applies when a helper omits the duration. Refresh `AnimatedToastStack`, add the beUI `Toaster` and `toast` API, and add `LiquidActionMenu`. The stack renderer now manages countdowns; `useAnimatedToastStack` no longer returns `pause` or `resume`.
+
 ## 0.10.0
 
 ### Minor Changes
