@@ -44,10 +44,7 @@ export function ImagePreviewDialog({
       // the exit.
       <PresenceGate>
         {({ isPresent, gate }) => (
-          <div
-            inert={!isPresent}
-            className="pointer-events-none fixed top-0 left-0 z-[10000] size-0"
-          >
+          <div inert={!isPresent} className="pointer-events-none fixed top-0 left-0 z-10000 size-0">
             <motion.button
               type="button"
               aria-label={t("closePreview")}
