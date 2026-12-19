@@ -44,7 +44,7 @@ See [packages/ui/README.md](./packages/ui/README.md) for full import map, peers,
 
 ## Development
 
-Use **Bun** only (`packageManager: bun@1.4.5`). Engines: Node `>=24`, Bun `>=1.4.0`.
+Use **Bun** only (`packageManager: bun@1.5.0`). Engines: Node `>=24`, Bun `>=1.5.0`.
 
 ```bash
 bun install

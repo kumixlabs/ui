@@ -2,7 +2,7 @@
 
 ## Tooling & Setup
 
-- **Always use `bun`, never `npm`/`yarn`.** Package manager is `bun@1.4.5`.
+- **Always use `bun`, never `npm`/`yarn`.** Package manager is `bun@1.5.0`.
 - TypeScript is a root-only devDependency. Workspaces use the root `tsc`.
 
 ## Package Layout & Architecture
