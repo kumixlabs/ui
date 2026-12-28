@@ -66,7 +66,7 @@ After `shadcn` / `@reui` / `@beui` CLI adds (from `packages/ui`):
 node scripts/fix-imports.mjs
 ```
 
-CI (PR / release): **build → lint → types:check → test**. `bun run test` runs the MCP smoke test.
+CI (PR / release): **build → lint → types:check → test**. `bun run test` runs the MCP smoke test. After building, run `node packages/ui/scripts/check-exports.mjs` separately to check selected UI exports.
 
 ## Agent skill
 
@@ -79,10 +79,10 @@ See the [Motion component inventory](skills/references/components.md#beui-motion
 ```
 packages/ui/src/
   components/ui/       # shadcn
-  components/reui/     # reui (data-grid w/ spreadsheet cell selection & i18n, event-calendar, gantt, code-block, …)
+  components/reui/     # reui (data-grid with pagination & i18n, event-calendar, gantt, code-block, …)
   components/motion/   # beUI animated components
   components/agents/   # beui AI agents (prompt-input, message-scroller, todo-list, code-block, ai-sidebar, context-meter, voice-note, …)
-  components/charts/   # charts (bar, bump, candlestick, composition, donut, funnel, heatmap, line, order-book, price-target-fan, sankey, sparkline, …)
+  components/charts/   # charts (bar, bump, candlestick, composition, donut, dot histogram, funnel, heatmap, line, order-book, price-target-fan, sankey, sparkline, …)
   components/custom/   # hand-written (confirm-dialog, toast, …)
   hooks/               # hooks (use-mobile, use-media-query, use-highlighted-code, use-focus-trap, use-listbox, use-slider, …)
   lib/                 # shared utils (ease, tick-sound, text-shimmer, favicon, presence-gate, touch, command-search, highlighter, layers, scroll-lock, color, i18n, sounds/*, sound.tsx)

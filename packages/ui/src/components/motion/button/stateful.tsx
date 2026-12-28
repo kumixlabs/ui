@@ -1,9 +1,10 @@
 "use client";
 
-import { forwardRef, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, Loader2, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 
+import { useHydratedReducedMotion } from "../../../hooks/use-hydrated";
 import { EASE_OUT, SPRING_SWAP } from "../../../lib/ease";
 import { useMessages } from "../../../lib/i18n";
 import { Button, type ButtonProps } from "./base";
@@ -96,7 +97,14 @@ function TextSlot({ value, children }: { value: string; children: ReactNode }) {
   const measureRef = useRef<HTMLSpanElement>(null);
   const [width, setWidth] = useState<number>();
   const label = typeof children === "string" ? children : null;
-  const cascade = label !== null && !reduce;
+  const plain = useHydratedReducedMotion();
+  const cascade = label !== null && !plain;
+  // Letters skip their entrance only in the first render. initial={false} on
+  // AnimatePresence would also block it when the first label comes back after
+  // some letters finished their exit, and motion before 13.4.4 then leaves
+  // those letters blank.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   // Measure strings with the same per-letter layout as the cascade. Measuring
   // the whole string preserves kerning, which can make it narrower than the
@@ -127,7 +135,7 @@ function TextSlot({ value, children }: { value: string; children: ReactNode }) {
       {cascade ? (
         <>
           <span className="sr-only">{label}</span>
-          <AnimatePresence initial={false}>
+          <AnimatePresence>
             <motion.span
               key={`cascade-${value}`}
               aria-hidden
@@ -143,7 +151,7 @@ function TextSlot({ value, children }: { value: string; children: ReactNode }) {
                   variants={CASCADE_LETTER_VARIANTS}
                   // Own states: a label that swaps away and straight back
                   // re-enters mid-exit, and only owned targets are restored.
-                  initial="initial"
+                  initial={mounted ? "initial" : false}
                   animate="animate"
                   exit="exit"
                   className="inline-block whitespace-pre will-change-[opacity,filter,transform]"

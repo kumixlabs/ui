@@ -8,7 +8,7 @@ import { isDevelopment } from "@kumix/utils";
  * Configuration options for the copy to clipboard hook
  */
 interface UseCopyToClipboardOptions {
-  /** Duration in milliseconds to show the copied state (default: 2000ms) */
+  /** Duration in milliseconds (default: 2000). Zero keeps the copied state. */
   timeout?: number;
   /** Callback function executed after successful copy operation */
   onCopy?: () => void;
@@ -67,9 +67,7 @@ export function useCopyToClipboard({ timeout = 2000, onCopy }: UseCopyToClipboar
         onCopy?.();
 
         if (timerRef.current) clearTimeout(timerRef.current);
-        timerRef.current = setTimeout(() => {
-          setCopied(false);
-        }, timeout);
+        if (timeout !== 0) timerRef.current = setTimeout(() => setCopied(false), timeout);
         return true;
       } catch (error) {
         if (isDevelopment) {
@@ -86,5 +84,7 @@ export function useCopyToClipboard({ timeout = 2000, onCopy }: UseCopyToClipboar
     copied,
     /** Function to copy text to clipboard */
     copy,
+    isCopied: copied,
+    copyToClipboard: copy,
   };
 }

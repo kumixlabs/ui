@@ -7,6 +7,7 @@ import {
   useContext,
   useMemo,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
@@ -44,9 +45,7 @@ interface GanttBarContextValue<TData = unknown> {
   isSelected: boolean;
 }
 
-const GanttBarContext =
-  // biome-ignore lint/suspicious/noExplicitAny: <>
-  createContext<GanttBarContextValue<any> | null>(null);
+const GanttBarContext = createContext<GanttBarContextValue<unknown> | null>(null);
 
 /** The bar's subject; usable inside renderEvent content and bar children. */
 function useGanttBarContext<TData = unknown>(): GanttBarContextValue<TData> {
@@ -73,6 +72,11 @@ interface GanttBarProps<TData = unknown>
    */
   rowTitle?: string;
 }
+
+// The clock has no event to subscribe to, so the snapshot is read on every
+// render. Its server half reads no clock.
+const subscribeToClock = () => () => {};
+const onServer = () => false;
 
 /**
  * The one interactive bar element. The wrapper owns positioning hooks, a11y,
@@ -109,6 +113,12 @@ function GanttBar<TData = unknown>({
   const dragKind = useGanttSelector<TData, string | null>(
     (state) => (state.drag?.occurrence.key === occurrence.key ? state.drag.kind : null),
     { calendar: instance },
+  );
+  // No timer: as fresh as the bar's last render. The server marks no bar.
+  const isPast = useSyncExternalStore(
+    subscribeToClock,
+    () => occurrence.end.getTime() < Date.now(),
+    onServer,
   );
   // Hover-only range tooltip. Focus opens are ignored (the known button+
   // tooltip flash: clicking a bar opens a dialog, focus returns, and a
@@ -174,9 +184,10 @@ function GanttBar<TData = unknown>({
   // Memoized: a second full formatEventTime per render would double the
   // bar's formatting cost, and it cannot wait for the tooltip because the
   // label also feeds aria-label. Keyed on the instants, not the baseline
-  // object - resolveEventBaseline allocates a fresh one every render.
-  const baselineStartMs = baseline?.start.getTime();
-  const baselineEndMs = baseline?.end.getTime();
+  // object - resolveEventBaseline allocates a fresh one every render. The
+  // instants are the event's own dates, read from the event.
+  const baselineStartMs = baseline ? event.baselineStart?.getTime() : undefined;
+  const baselineEndMs = baseline ? event.baselineEnd?.getTime() : undefined;
   const plannedLabel = useMemo(
     () =>
       baselineStartMs === undefined || baselineEndMs === undefined
@@ -253,7 +264,7 @@ function GanttBar<TData = unknown>({
     "data-selected": isSelected || undefined,
     "data-dragging": isDragging || undefined,
     "data-drag-kind": dragKind ?? undefined,
-    "data-past": occurrence.end.getTime() < Date.now() || undefined,
+    "data-past": isPast || undefined,
     "data-label-outside": labelOutside || undefined,
     "data-progress": progress ?? undefined,
     "data-completed": progress === 100 || undefined,

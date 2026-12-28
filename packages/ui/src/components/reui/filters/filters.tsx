@@ -92,6 +92,11 @@ import type {
   FilterValueDisplayContext,
 } from "./filters-types";
 
+// `process` for the type checker only: a Vite app has no Node types, and
+// every bundler (Vite in dev and build, Next, webpack) replaces
+// process.env.NODE_ENV before a browser runs it.
+declare const process: { env: { NODE_ENV?: string } };
+
 /* -------------------------------------------------------------------------- */
 /*                                  Variants                                  */
 /* -------------------------------------------------------------------------- */
@@ -205,7 +210,8 @@ export interface FiltersProps<V = unknown, O = unknown> {
   onBeforeQueryChange?: (
     query: FilterQuery<V>,
     details: FilterChangeDetails<V, O>,
-  ) => boolean | undefined;
+    // biome-ignore lint/suspicious/noConfusingVoidType: Callbacks can return void to accept the change.
+  ) => boolean | void;
 
   /**
    * Offers "Convert to advanced filter" in every chip's kebab; its presence IS
@@ -309,15 +315,19 @@ export function Filters<V = unknown, O = unknown>({
   /* -------------------------------- derived ------------------------------- */
 
   // `fields` is an inline literal at every real call site, so the CHEAP walk
-  // runs every render and the EXPENSIVE index memoizes on its result. Not a
-  // ref caching the previous index: writing a ref during render is the
-  // impurity this rewrite removed, and it misbehaves under StrictMode.
+  // runs every render and the EXPENSIVE index is built again only when its
+  // result changes: kept with the signature it was built for, and adjusted
+  // during render. Not a ref caching the previous index: writing a ref during
+  // render is the impurity this rewrite removed, and it misbehaves under
+  // StrictMode.
   const signature = computeFilterSchemaSignature(fields);
-  const index = React.useMemo(
-    () => buildFilterIndex<V, O>(fields, null, signature),
-    // Not `fields`: its identity changes every render at every real call site.
-    [signature, fields],
-  );
+  const [built, setBuilt] = React.useState(() => ({
+    signature,
+    index: buildFilterIndex<V, O>(fields, null, signature),
+  }));
+  const indexed = built.signature === signature;
+  const index = indexed ? built.index : buildFilterIndex<V, O>(fields, null, signature);
+  if (!indexed) setBuilt({ signature, index });
 
   const labels = React.useMemo(() => resolveFilterLabels(labelsProp), [labelsProp]);
 
@@ -1042,7 +1052,9 @@ export function FiltersRow({ trigger, showClear, className }: FiltersRowProps) {
         /* `role=toolbar` disallows `aria-readonly`, and `aria-disabled` would
            deny arrowing; a description is legal here and spoken on entry. */
         {...(actions.readOnly ? { "aria-description": actions.labels.readOnly } : null)}
-        className={cn(filtersBarVariants({ size: sizes.button }))}
+        /* `min-w-0`: a chip wider than a phone wraps its path, and does not
+           widen the page. */
+        className={cn(filtersBarVariants({ size: sizes.button }), "min-w-0")}
         onKeyDown={onKeyDown}
       >
         {rules.map((rule, index) => (

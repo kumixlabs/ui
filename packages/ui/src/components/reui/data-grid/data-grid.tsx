@@ -86,16 +86,16 @@ export interface DataGridColumnCellEdit<TData> {
    * written; a function decides per row, so locked rows (archived, another
    * user's, a totals row) reject like any read-only cell. Defaults to true.
    */
-  editable?: boolean | ((row: TData) => boolean);
+  editable?: boolean | { editable(row: TData): boolean }["editable"];
   /**
    * Clipboard or fill string to typed value. Return undefined to reject the
    * cell into `rejected`. Without it the raw string passes through unchanged -
    * a deliberate non-coercion, so a number column receives strings only when
    * the consumer chose not to parse.
    */
-  parse?: (raw: string, row: TData) => unknown;
+  parse?(raw: string, row: TData): unknown;
   /** Typed value to clipboard string. Fallback: String(value ?? ""). */
-  format?: (value: unknown, row: TData) => string;
+  format?(value: unknown, row: TData): string;
   /** Value dispatched by Delete/Backspace and cut. Defaults to null. */
   clearValue?: unknown;
   /**
@@ -113,7 +113,7 @@ export interface DataGridColumnMeta<TData> {
   headerClassName?: string;
   cellClassName?: string;
   skeleton?: ReactNode;
-  expandedContent?: (row: TData) => ReactNode;
+  expandedContent?(row: TData): ReactNode;
   autoSize?: boolean;
   /** Header spans this many leaves: this one and its next adjacent siblings. */
   headerColSpan?: number;
@@ -197,8 +197,7 @@ export const dataGridFeatures = tableFeatures({
     text: sortFn_text,
     textCaseSensitive: sortFn_textCaseSensitive,
   },
-  // biome-ignore lint/suspicious/noExplicitAny: <>
-  columnMeta: metaHelper<DataGridColumnMeta<any>>(),
+  columnMeta: metaHelper<DataGridColumnMeta<unknown>>(),
 });
 
 /** The feature set `dataGridFeatures` registers. */
@@ -440,10 +439,11 @@ export interface DataGridContextProps<TData extends object> {
 /**
  * Row and column ids are consumer strings; DOM ids cannot carry spaces or
  * quotes. One shared sanitizer so `aria-activedescendant` writers and the id
- * renderers always agree on the same encoding.
+ * renderers always agree on the same encoding. A replaced character leaves its
+ * code, or two names in another script would share an id.
  */
 export function toDataGridDomId(value: string): string {
-  return value.replace(/[^\w-]/g, "_");
+  return value.replace(/[^\w-]/g, (char) => `_${char.charCodeAt(0)}_`);
 }
 
 export type DataGridAutoSizeController = {
@@ -929,22 +929,16 @@ export interface DataGridProps<TFeatures extends TableFeatures, TData extends ob
   };
 }
 
-const DataGridContext = createContext<
-  // biome-ignore lint/suspicious/noExplicitAny: <>
-  DataGridContextProps<any> | undefined
->(undefined);
+const DataGridContext = createContext<DataGridContextProps<object> | undefined>(undefined);
 
 /**
  * Reads the grid context. Pass `TData` from the calling component when the
  * table, a row or a cell is handed on to something typed against that row
- * shape: v9 declares `TData` invariant, so the default `any` no longer
- * unifies with a concrete row type the way it did on v8.
+ * shape: v9 declares `TData` invariant, so the default `object` does not
+ * unify with a concrete row type.
  */
-function useDataGrid<
-  // biome-ignore lint/suspicious/noExplicitAny: <>
-  TData extends object = any,
->(): DataGridContextProps<TData> {
-  const context = useContext(DataGridContext) as DataGridContextProps<TData> | undefined;
+function useDataGrid<TData extends object = object>(): DataGridContextProps<TData> {
+  const context = useContext(DataGridContext) as unknown as DataGridContextProps<TData> | undefined;
   if (!context) {
     throw new Error("useDataGrid must be used within a DataGridProvider");
   }
@@ -1100,7 +1094,11 @@ function DataGridProvider<TData extends object>({
   // stable for the life of the table, rather than on `table` itself: the
   // wrapper is re-created on every state change, and re-creating the
   // controller with it would reset its applied-once bookkeeping mid-drag.
-  const autoSize = useMemo(() => createDataGridAutoSizeController(() => tableRef.current), []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Rebind the controller when its store changes.
+  const autoSize = useMemo(
+    () => createDataGridAutoSizeController(() => tableRef.current),
+    [table.store],
+  );
 
   // A new context value re-renders every useDataGrid reader, every cell
   // included, past any memo, and it is the only update a part gets when React
@@ -1165,7 +1163,7 @@ function DataGridProvider<TData extends object>({
     // TData invariant, so a `DataGridContextProps<any>` context cannot accept a
     // `DataGridContextProps<TData>` value structurally. The erasure happens
     // here and is undone by the TData generic on each consumer component.
-    <DataGridContext.Provider value={value as unknown as DataGridContextProps<TData>}>
+    <DataGridContext.Provider value={value as unknown as DataGridContextProps<object>}>
       {children}
     </DataGridContext.Provider>
   );

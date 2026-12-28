@@ -15,6 +15,7 @@ import {
 } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useHydratedReducedMotion } from "../../hooks/use-hydrated";
 import {
   EASE_IN,
   EASE_IN_OUT,
@@ -93,6 +94,7 @@ export function DownloadButton({
   const playStart = useSound(tapSound, { enabled: sound });
   const playDone = useSound(successSound, { enabled: sound });
   const reduce = Boolean(useReducedMotion());
+  const hideStripes = useHydratedReducedMotion();
   const [phase, setPhase] = useState<Phase>("idle");
   const [percent, setPercent] = useState(0);
 
@@ -256,7 +258,7 @@ export function DownloadButton({
           style={{ clipPath: clip, opacity: fillOpacity }}
         >
           {/* Fine stripes drifting through the fill while it works. */}
-          {!reduce ? (
+          {!hideStripes ? (
             <motion.span
               className="absolute inset-y-0 -right-4 -left-4"
               style={{
@@ -273,7 +275,7 @@ export function DownloadButton({
           {/* The bright leading edge, riding the front of the fill. */}
           <motion.span className="absolute inset-0" style={{ x: edgeX }}>
             <motion.span
-              className="absolute inset-y-0 right-0 w-10 bg-gradient-to-r from-transparent to-white/30"
+              className="absolute inset-y-0 right-0 w-10 bg-linear-to-r from-transparent to-white/30"
               initial={false}
               animate={{ opacity: phase === "downloading" ? 1 : 0 }}
               transition={FADE}

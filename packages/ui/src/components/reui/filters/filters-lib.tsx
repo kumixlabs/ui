@@ -4,6 +4,11 @@ import { collapseCascaderPath } from "../cascader/cascader-lib";
 import type { CascaderCollapse } from "../cascader/cascader-types";
 import type { FilterField, FilterIndex, FilterOperator, FilterOption } from "./filters-types";
 
+// `process` for the type checker only: a Vite app has no Node types, and
+// every bundler (Vite in dev and build, Next, webpack) replaces
+// process.env.NODE_ENV before a browser runs it.
+declare const process: { env: { NODE_ENV?: string } };
+
 /* -------------------------------------------------------------------------- */
 /*                                    Menus                                   */
 /* -------------------------------------------------------------------------- */
@@ -293,10 +298,10 @@ export function collapseFilterPath<V, O>(
   );
   return segments.map((segment) =>
     segment.type === "node"
-      ? { type: "field" as const, field: chain[Number(segment.node.value)] }
+      ? { type: "field" as const, field: chain[Number(segment.node.value)]! }
       : {
           type: "ellipsis" as const,
-          hidden: segment.hidden.map((node) => chain[Number(node.value)]),
+          hidden: segment.hidden.map((node) => chain[Number(node.value)]!),
         },
   );
 }

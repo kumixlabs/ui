@@ -9,9 +9,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useHydratedReducedMotion } from "../../hooks/use-hydrated";
 import { createTickPlayer } from "../../lib/tick-sound";
 import { capturePointer, releasePointer, TOUCH_GESTURE_CLASS } from "../../lib/touch";
 
@@ -76,7 +76,9 @@ export function WheelPicker({
   className,
   "aria-label": ariaLabel,
 }: WheelPickerProps) {
-  const reduce = useReducedMotion() ?? false;
+  // Picks between the drum and a plain list, and the drum's listeners follow
+  // it, so everything here reads the hydrated value.
+  const reduce = useHydratedReducedMotion();
   const controlled = value !== undefined;
   const last = options.length - 1;
 

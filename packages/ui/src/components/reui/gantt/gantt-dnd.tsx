@@ -489,8 +489,10 @@ function beginGesture<TData>(config: BeginGestureConfig<TData>) {
       const anchorMin = snapMin(minutesAt(startX));
       const curMin = snapMin(minutesAt(e.clientX));
       const lo = Math.min(anchorMin, curMin);
-      // a bare click still yields a usable slot: at least slotDuration long
-      const hi = Math.max(anchorMin, curMin, lo + Math.max(tl.snapMin, settings.slotDuration));
+      // a bare click still yields a usable slot: at least slotDuration long.
+      // Whole days end at a midnight: the day clocks change is 23 or 25 hours
+      const least = Math.max(tl.snapMin, settings.slotDuration);
+      const hi = Math.max(anchorMin, curMin, least % (24 * 60) ? lo + least : snapMin(lo + least));
       return {
         start: at(lo),
         end: at(hi),
@@ -792,7 +794,7 @@ function beginGesture<TData>(config: BeginGestureConfig<TData>) {
     if (unchanged) return;
     // Commit through the one validation funnel; consumer reject = automatic
     // revert because the gantt never mutated during the gesture.
-    const accepted = internals.applyProposedUpdate({
+    const committed = internals.applyProposedUpdate({
       event: occurrence.event,
       occurrence,
       start: drag.proposedStart,
@@ -801,11 +803,12 @@ function beginGesture<TData>(config: BeginGestureConfig<TData>) {
       resourceId: drag.proposedResourceId,
       source: kind === "move" ? "drag" : (kind as "resize-start" | "resize-end"),
     });
-    if (accepted && announcer) {
+    // the stored dates, not the drop: onEventUpdate may have adjusted them
+    if (committed && announcer) {
       announcer.textContent = `${occurrence.event.title}, ${settings.i18n.functions.formatEventTime(
-        toZoned(drag.proposedStart, settings.timeZone),
-        toZoned(drag.proposedEnd, settings.timeZone),
-        drag.proposedAllDay,
+        toZoned(committed.start, settings.timeZone),
+        toZoned(committed.end, settings.timeZone),
+        committed.allDay,
         settings.locale,
       )}`;
     }

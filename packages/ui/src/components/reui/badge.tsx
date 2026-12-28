@@ -38,14 +38,14 @@ const badgeVariants = cva(
           "border-invert/15 bg-invert/10 text-foreground dark:border-invert/45 dark:bg-invert/35 dark:text-invert-foreground",
         "focus-light":
           "border-focus/15 bg-focus/10 text-focus-foreground dark:border-focus/25 dark:bg-focus/15 dark:text-focus",
-        "primary-outline": "border-border bg-background text-primary dark:bg-input/30",
-        "warning-outline": "border-border bg-background text-warning-foreground dark:bg-input/30",
-        "success-outline": "border-border bg-background text-success-foreground dark:bg-input/30",
-        "info-outline": "border-border bg-background text-info-foreground dark:bg-input/30",
+        "primary-outline": "bg-background border-border text-primary dark:bg-input/30",
+        "warning-outline": "bg-background border-border text-warning-foreground dark:bg-input/30",
+        "success-outline": "bg-background border-border text-success-foreground dark:bg-input/30",
+        "info-outline": "bg-background border-border text-info-foreground dark:bg-input/30",
         "destructive-outline":
-          "border-border bg-background text-destructive-foreground dark:bg-input/30",
-        "invert-outline": "border-border bg-background text-invert-foreground dark:bg-input/30",
-        "focus-outline": "border-border bg-background text-focus-foreground dark:bg-input/30",
+          "bg-background border-border text-destructive-foreground dark:bg-input/30",
+        "invert-outline": "bg-background border-border text-foreground dark:bg-input/30",
+        "focus-outline": "bg-background border-border text-focus-foreground dark:bg-input/30",
       },
       size: {
         xs: "h-4 min-w-4 gap-1 px-1 py-0.25 text-[0.6rem] leading-none",

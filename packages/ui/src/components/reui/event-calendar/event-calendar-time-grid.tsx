@@ -1,9 +1,18 @@
 "use client";
 
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { addDays, addMinutes, differenceInMinutes, format } from "date-fns";
+import { addDays, addMinutes, format } from "date-fns";
 
 import { cn } from "@kumix/utils";
 import { ScrollArea } from "../../ui/scroll-area";
@@ -20,10 +29,14 @@ import {
 import { useEventCalendarGestures, wasRecentChipPress, wasRecentDrag } from "./event-calendar-dnd";
 import {
   EVENT_CALENDAR_GHOST,
+  EVENT_CALENDAR_SCROLL_RING,
   EVENT_CALENDAR_SLOT_DRAFT,
   EventCalendarEvent,
 } from "./event-calendar-event";
 import {
+  getClockMinutes,
+  getClockSlot,
+  getClockWindow,
   getDayKey,
   getDayTotalMinutes,
   getRangeKey,
@@ -31,6 +44,7 @@ import {
   resolveOffDay,
   snapMinutes,
   toZoned,
+  zonedNextDay,
   zonedStartOfDay,
 } from "./event-calendar-lib";
 import type {
@@ -55,6 +69,35 @@ function useNow(intervalMs = 30_000): Date {
     };
   }, [intervalMs]);
   return now;
+}
+
+const noTime = () => null;
+
+/**
+ * useNow for the now indicator: null on the server, so the markup there never
+ * depends on when it ran. A snapshot must hold still between ticks, so it is
+ * the time floored to the interval.
+ */
+function useClientNow(intervalMs = 30_000): Date | null {
+  const subscribe = useCallback(
+    (tick: () => void) => {
+      const id = setInterval(tick, intervalMs);
+      document.addEventListener("visibilitychange", tick);
+      window.addEventListener("focus", tick);
+      return () => {
+        clearInterval(id);
+        document.removeEventListener("visibilitychange", tick);
+        window.removeEventListener("focus", tick);
+      };
+    },
+    [intervalMs],
+  );
+  const getSnapshot = useCallback(
+    () => Math.floor(Date.now() / intervalMs) * intervalMs,
+    [intervalMs],
+  );
+  const ms = useSyncExternalStore(subscribe, getSnapshot, noTime);
+  return useMemo(() => (ms === null ? null : new Date(ms)), [ms]);
 }
 
 const EMPTY_ALL_DAY_SEGMENTS: EventCalendarSegment[] = [];
@@ -114,6 +157,7 @@ function EventCalendarTimeGrid({
 
   // Initial scroll to scrollToHour + api.scrollToTime registration (contained)
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reattach scrolling when the viewport changes.
   useEffect(() => {
     if (!contained) return;
     const el = scrollRef.current;
@@ -159,7 +203,17 @@ function EventCalendarTimeGrid({
       instance.internals.registerScrollHandler(null);
       gutterObserver?.disconnect();
     };
-  }, [contained, instance, settings.timeZone, startHour, interval, viewConfig.scrollToHour]);
+  }, [
+    contained,
+    instance,
+    settings.timeZone,
+    startHour,
+    interval,
+    viewConfig.scrollToHour,
+    // scrollbars custom<->native swaps the scroller DOM: re-bind the
+    // viewport, the scroll wiring, and the measured --ec-scrollbar-w
+    viewConfig.scrollbars,
+  ]);
 
   // Gutter slots in minutes from the zoned day start
   const slots = useMemo(() => {
@@ -220,7 +274,7 @@ function EventCalendarTimeGrid({
     "data-view": view,
     className: cn(
       "flex flex-col border-t",
-      contained && "min-h-0 flex-1 overflow-hidden",
+      contained && "min-h-0 flex-1 overflow-hidden rounded-b-[inherit]",
       viewConfig.classNames?.timeGrid,
       className,
     ),
@@ -277,17 +331,25 @@ function EventCalendarTimeGrid({
         )}
         {/* Time track: internal scroll (contained) or document flow (page) */}
         {contained ? (
-          <div ref={scrollRef} className="min-h-0 flex-1">
+          <div
+            ref={scrollRef}
+            className={cn(
+              "relative min-h-0 flex-1 rounded-b-[inherit]",
+              EVENT_CALENDAR_SCROLL_RING,
+            )}
+          >
             {viewConfig.scrollbars === "native" ? (
               <div
                 data-slot="scroll-area-viewport"
                 data-ec-native-scroll=""
-                className="h-full overflow-y-auto"
+                className="h-full overflow-y-auto outline-none"
               >
                 {track}
               </div>
             ) : (
-              <ScrollArea className="h-full">{track}</ScrollArea>
+              <ScrollArea className="h-full rounded-[inherit] *:data-[slot=scroll-area-viewport]:focus-visible:ring-0 *:data-[slot=scroll-area-viewport]:focus-visible:outline-none">
+                {track}
+              </ScrollArea>
             )}
           </div>
         ) : (
@@ -385,7 +447,7 @@ function useEventCalendarAllDayBars(days: Date[]): {
           lanes[lane] ??= new Array(days.length).fill(false);
           let free = true;
           for (let c = bar.colStart; c <= bar.colEnd; c++) {
-            if (lanes[lane][c]) {
+            if (lanes[lane]![c]) {
               free = false;
               break;
             }
@@ -393,7 +455,7 @@ function useEventCalendarAllDayBars(days: Date[]): {
           if (free) break;
           lane++;
         }
-        for (let c = bar.colStart; c <= bar.colEnd; c++) lanes[lane][c] = true;
+        for (let c = bar.colStart; c <= bar.colEnd; c++) lanes[lane]![c] = true;
         bar.lane = lane;
       }
       return {
@@ -416,7 +478,7 @@ function useEventCalendarAllDayBars(days: Date[]): {
         a.laneCount === b.laneCount &&
         a.bars.length === b.bars.length &&
         a.bars.every((s, i) => {
-          const o = b.bars[i];
+          const o = b.bars[i]!;
           // Compare the OCCURRENCE by identity, not by key: the key encodes
           // id+start only, so a title/color/data edit compared equal and the
           // all-day row kept its stale bars. Occurrences come from the
@@ -490,8 +552,8 @@ function EventCalendarAllDayBars({
         proposedEnd: drag.proposedEnd,
         colStart,
         colSpan: colEnd - colStart + 1,
-        isStart: zonedStartOfDay(days[colStart], tz).getTime() <= startMs,
-        isEnd: zonedStartOfDay(days[colEnd], tz).getTime() >= lastMs,
+        isStart: zonedStartOfDay(days[colStart]!, tz).getTime() <= startMs,
+        isEnd: zonedStartOfDay(days[colEnd]!, tz).getTime() >= lastMs,
         color: drag.occurrence.event.color,
       };
     },
@@ -594,7 +656,7 @@ function EventCalendarAllDayBars({
                         start: dragGhost.proposedStart,
                         end: dragGhost.proposedEnd,
                       },
-                      day: days[dragGhost.colStart] ?? days[0],
+                      day: days[dragGhost.colStart] ?? days[0]!,
                       isStart: dragGhost.isStart,
                       isEnd: dragGhost.isEnd,
                       continuesBefore: !dragGhost.isStart,
@@ -622,7 +684,7 @@ function EventCalendarAllDayCell({ day }: { day: Date }) {
   const { effective } = useEventCalendarViewSettings();
   const gestures = useEventCalendarGestures();
   const dayStart = zonedStartOfDay(day, settings.timeZone);
-  const dayEnd = addDays(toZoned(dayStart, settings.timeZone), 1);
+  const dayEnd = zonedNextDay(dayStart, settings.timeZone);
   const isOff = resolveOffDay(
     day,
     settings.timeZone,
@@ -679,7 +741,7 @@ function EventCalendarAllDayCell({ day }: { day: Date }) {
   );
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: pointer/gesture surface; keyboard via toolbar
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Pointer surface; keyboard actions live on the controls.
     <div
       data-slot="event-calendar-all-day-cell"
       data-ec-day={dayStart.getTime()}
@@ -748,7 +810,13 @@ function EventCalendarTimeGutter({
 }) {
   const settings = useEventCalendarSettings();
   const viewConfig = useEventCalendarViewConfig();
-  const referenceDay = days[0] ?? new Date();
+  // One set of labels stands beside every day, so it is read off one whose clock
+  // shows each hour once: the second when the clocks change on the first.
+  const firstDay = zonedStartOfDay(days[0] ?? new Date(), settings.timeZone);
+  const referenceDay =
+    getDayTotalMinutes(firstDay, settings.timeZone) === 1440
+      ? firstDay
+      : zonedNextDay(firstDay, settings.timeZone);
   const labelFormat =
     interval % 60 === 0 ? settings.i18n.formats.timeGutter : settings.i18n.formats.timeGutterMinute;
   return (
@@ -760,7 +828,7 @@ function EventCalendarTimeGutter({
       )}
     >
       {slots.map((minutes) => {
-        const time = addMinutes(zonedStartOfDay(referenceDay, settings.timeZone), minutes);
+        const time = addMinutes(referenceDay, minutes);
         // Always consult renderTimeGutterSlot (a consumer may label the first
         // slot); only the DEFAULT label is suppressed at the day-start edge.
         const label =
@@ -846,20 +914,22 @@ function EventCalendarDayColumn({
 
   const timeZone = settings.timeZone;
   const dayStart = zonedStartOfDay(day, timeZone);
-  const dayEnd = addDays(toZoned(dayStart, timeZone), 1);
-  const totalMinutes = getDayTotalMinutes(day, timeZone);
+  const dayEnd = zonedNextDay(dayStart, timeZone);
   const boundsStartMin = startHour * 60;
-  const boundsEndMin = Math.min(endHour * 60, totalMinutes);
+  const boundsEndMin = Math.min(endHour * 60, 1440);
   const boundsMinutes = Math.max(60, boundsEndMin - boundsStartMin);
 
   // Minute window of a proposal intersecting THIS day, or null
   const windowFor = (start: Date, end: Date): [number, number] | null => {
     if (start >= dayEnd || end <= dayStart) return null;
-    const from = Math.max(
-      differenceInMinutes(start > dayStart ? start : dayStart, dayStart),
-      boundsStartMin,
+    const [startMin, endMin] = getClockWindow(
+      start > dayStart ? start : dayStart,
+      end < dayEnd ? end : dayEnd,
+      day,
+      timeZone,
     );
-    const to = Math.min(differenceInMinutes(end < dayEnd ? end : dayEnd, dayStart), boundsEndMin);
+    const from = Math.max(startMin, boundsStartMin);
+    const to = Math.min(endMin, boundsEndMin);
     return to > from ? [from, to] : null;
   };
 
@@ -961,14 +1031,12 @@ function EventCalendarDayColumn({
       Math.max(minutes, boundsStartMin),
       boundsEndMin - settings.slotDuration,
     );
-    return {
-      date: addMinutes(dayStart, clamped),
-      end: addMinutes(dayStart, clamped + settings.slotDuration),
-    };
+    const { start, end } = getClockSlot(day, clamped, clamped + settings.slotDuration, timeZone);
+    return { date: start, end };
   };
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: pointer/gesture surface; keyboard via toolbar
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Pointer surface; keyboard actions live on the controls.
     <div
       data-slot="event-calendar-day-column"
       data-today={isToday || undefined}
@@ -1008,7 +1076,7 @@ function EventCalendarDayColumn({
             day,
             boundsStartMin,
             boundsEndMin,
-            totalMinutes,
+            totalMinutes: 1440,
           })}
         </div>
       )}
@@ -1154,15 +1222,15 @@ function EventCalendarNowIndicator({
 }): ReactNode {
   const settings = useEventCalendarSettings();
   const viewConfig = useEventCalendarViewConfig();
-  const now = useNow(viewConfig.nowIndicatorInterval);
+  const now = useClientNow(viewConfig.nowIndicatorInterval);
+  if (!now) return null;
 
   const timeZone = settings.timeZone;
   const todayKey = getDayKey(now, timeZone);
   const todayIndex = days.findIndex((day) => getDayKey(day, timeZone) === todayKey);
   if (todayIndex === -1) return null;
 
-  const dayStart = zonedStartOfDay(now, timeZone);
-  const minutes = differenceInMinutes(now, dayStart);
+  const minutes = getClockMinutes(now, now, timeZone);
   if (minutes < startHour * 60 || minutes > endHour * 60) return null;
   const top = minutes / 60 - startHour;
 

@@ -1,7 +1,7 @@
 "use client";
 
 import type * as React from "react";
-import type { CSSProperties, ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   Children,
   cloneElement,
@@ -9,6 +9,7 @@ import {
   isValidElement,
   useCallback,
   useContext,
+  useId,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -49,6 +50,11 @@ import { CSS } from "@dnd-kit/utilities";
 import { createPortal } from "react-dom";
 
 import { cn } from "@kumix/utils";
+
+// `process` for the type checker only: a Vite app has no Node types, and
+// every bundler (Vite in dev and build, Next, webpack) replaces
+// process.env.NODE_ENV before a browser runs it.
+declare const process: { env: { NODE_ENV?: string } };
 
 // Sortable Item Context
 const SortableItemContext = createContext<{
@@ -245,14 +251,13 @@ function Sortable<T>({
     if (!activeId) return null;
     let result: ReactNode = null;
     Children.forEach(children, (child) => {
-      // biome-ignore lint/suspicious/noExplicitAny: <>
-      if (isValidElement(child) && (child.props as any).value === activeId) {
-        // biome-ignore lint/suspicious/noExplicitAny: <>
-        result = cloneElement(child as ReactElement<any>, {
-          // biome-ignore lint/suspicious/noExplicitAny: <>
-          ...(child.props as any),
-          // biome-ignore lint/suspicious/noExplicitAny: <>
-          className: cn((child.props as any).className, "z-50"),
+      if (
+        isValidElement<{ value?: unknown; className?: string }>(child) &&
+        child.props.value === activeId
+      ) {
+        result = cloneElement(child, {
+          ...child.props,
+          className: cn(child.props.className, "z-50"),
         });
       }
     });
@@ -262,6 +267,7 @@ function Sortable<T>({
   return (
     <SortableInternalContext.Provider value={contextValue}>
       <DndContext
+        id={useId()}
         sensors={sensors}
         modifiers={modifiers}
         accessibility={accessibility}
@@ -338,6 +344,10 @@ function SortableItem({ value, className, render, disabled, ...props }: Sortable
         ref: setNodeRef,
         style,
         ...attributes,
+        // Space or Enter on the item itself picks it up; keys pressed in controls inside it pass by.
+        onKeyDown: (event: React.KeyboardEvent) => {
+          if (event.target === event.currentTarget) listeners?.onKeyDown?.(event);
+        },
         className: cn(isSortableDragging && "z-50 opacity-50", disabled && "opacity-50", className),
         children: props.children,
       };

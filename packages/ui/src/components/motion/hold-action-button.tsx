@@ -11,6 +11,7 @@ import {
 import { type HTMLMotionProps, motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useHydratedReducedMotion } from "../../hooks/use-hydrated";
 import { EASE_OUT, SPRING_PRESS } from "../../lib/ease";
 import { useMessages } from "../../lib/i18n";
 import { capturePointer, releasePointer, TOUCH_GESTURE_CLASS } from "../../lib/touch";
@@ -77,6 +78,7 @@ export const HoldActionButton = forwardRef<HTMLButtonElement, HoldActionButtonPr
   ) {
     const t = useMessages("holdActionButton", holdActionButtonMessages, labels);
     const reduce = useReducedMotion();
+    const hideWave = useHydratedReducedMotion();
     const completedRef = useRef(false);
     const [holding, setHolding] = useState(false);
     const [completed, setCompleted] = useState(false);
@@ -219,7 +221,7 @@ export const HoldActionButton = forwardRef<HTMLButtonElement, HoldActionButtonPr
               fillClassName,
             )}
           >
-            {!reduce ? (
+            {!hideWave ? (
               type === "horizontal" ? (
                 <motion.svg
                   viewBox="0 0 24 240"

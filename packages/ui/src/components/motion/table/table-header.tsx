@@ -188,7 +188,7 @@ export function TableHeader<T>({
       <thead>
         <tr style={{ height: rowHeight }}>
           {selectable ? (
-            <th className="border-border bg-muted sticky top-0 z-10 border-b">
+            <th className="border-border bg-muted sticky top-0 z-50 border-b">
               <div className="flex items-center justify-center">
                 <Checkbox
                   checked={allSelected}
@@ -221,7 +221,7 @@ export function TableHeader<T>({
                   dragKey ? dropIndex === columns.length && index === columns.length - 1 : undefined
                 }
                 className={cn(
-                  "group border-border bg-muted text-muted-foreground sticky top-0 z-10 border-b p-0 font-medium",
+                  "group border-border bg-muted text-muted-foreground sticky top-0 z-50 border-b p-0 font-medium",
                   "data-[drop=true]:before:bg-primary data-[drop=true]:before:absolute data-[drop=true]:before:inset-y-0 data-[drop=true]:before:left-0 data-[drop=true]:before:w-0.5",
                   "data-[dropend=true]:after:bg-primary data-[dropend=true]:after:absolute data-[dropend=true]:after:inset-y-0 data-[dropend=true]:after:right-0 data-[dropend=true]:after:w-0.5",
                 )}
@@ -316,7 +316,7 @@ export function TableHeader<T>({
               </th>
             );
           })}
-          <th aria-hidden className="border-border bg-muted sticky top-0 z-10 border-b" />
+          <th aria-hidden className="border-border bg-muted sticky top-0 z-50 border-b" />
         </tr>
       </thead>
     </>

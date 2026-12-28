@@ -1,28 +1,13 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { useReducedMotion } from "motion/react";
+
+const subscribe = () => () => {};
 
 /**
- * Hook that indicates whether code is executing on the client after hydration
- *
- * Features:
- * - SSR-safe: returns `false` on the server to avoid hydration mismatches
- * - Client-stable: returns `true` after hydration and remains stable
- * - Minimal overhead: uses a no-op external store subscription
- *
- * @returns Boolean indicating hydration state (`true` on client, `false` on server)
- *
- * @example
- * ```tsx
- * // Conditionally render client-only components safely
- * function ClientOnly() {
- *   const hydrated = useHydrated();
- *   if (!hydrated) return null;
- *   return <InteractiveChart />;
- * }
- * ```
- *
- * @since 1.0.0
+ * False on the server and in the render that hydrates its HTML, true right
+ * after. A component mounted later on the client gets true straight away.
  */
 export function useHydrated() {
   return useSyncExternalStore(
@@ -33,10 +18,18 @@ export function useHydrated() {
 }
 
 /**
- * External store subscription used by `useHydrated`
- * No updates are dispatched because hydration state is static.
- * Returns an unsubscribe function for API conformity.
+ * `useReducedMotion` for choosing which elements, classes, attributes or plain
+ * styles to render. The server can't know the visitor's setting: a different
+ * element breaks hydration, and a different class or style keeps the server's
+ * value. This reads false until hydration is done, then updates.
+ *
+ * Motion props (`initial`, `animate`, a motion `style`) are applied by motion
+ * itself: use `useReducedMotion` there, so nothing moves in the first frame.
+ * Motion only replaces the values it is given, so the reduced branch states
+ * the resting value of everything the full branch moves (`y: 0`, `scale: 1`,
+ * `filter: "blur(0px)"`), or the server's starting value stays.
  */
-function subscribe() {
-  return () => {};
+export function useHydratedReducedMotion() {
+  const reduce = useReducedMotion() ?? false;
+  return useHydrated() && reduce;
 }

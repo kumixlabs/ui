@@ -2,6 +2,7 @@
 
 "use client";
 
+import type { CSSProperties, HTMLAttributes } from "react";
 import { createContext, useContext } from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
@@ -12,10 +13,17 @@ import { cn } from "@kumix/utils";
 
 type ToggleIconType = "chevron" | "plus-minus";
 
-interface TreeContextValue<T = any> {
+/** What Tree and TreeDragLine read of the instance `useTree` returns. */
+interface TreeInstanceParts {
+  getContainerProps?: () => HTMLAttributes<HTMLDivElement>;
+  getDragLineStyle?: () => CSSProperties;
+}
+
+interface TreeContextValue {
   indent: number;
-  currentItem?: ItemInstance<T>;
-  tree?: any;
+  /** What TreeItemLabel reads of the item it sits in, whatever its data. */
+  currentItem?: Pick<ItemInstance<unknown>, "isFolder" | "isExpanded" | "getItemName">;
+  tree?: TreeInstanceParts;
   toggleIconType?: ToggleIconType;
 }
 
@@ -26,13 +34,13 @@ const TreeContext = createContext<TreeContextValue>({
   toggleIconType: "plus-minus",
 });
 
-function useTreeContext<T = any>() {
-  return useContext(TreeContext) as TreeContextValue<T>;
+function useTreeContext() {
+  return useContext(TreeContext);
 }
 
-interface TreeProps extends React.HTMLAttributes<HTMLDivElement> {
+interface TreeProps extends HTMLAttributes<HTMLDivElement> {
   indent?: number;
-  tree?: any;
+  tree?: TreeInstanceParts;
   toggleIconType?: ToggleIconType;
 }
 
@@ -48,7 +56,7 @@ function Tree({ indent = 20, tree, className, toggleIconType = "chevron", ...pro
   const mergedStyle = {
     ...propStyle,
     "--tree-indent": `${indent}px`,
-  } as React.CSSProperties;
+  } as CSSProperties;
 
   return (
     <TreeContext.Provider value={{ indent, tree, toggleIconType }}>
@@ -62,13 +70,13 @@ function Tree({ indent = 20, tree, className, toggleIconType = "chevron", ...pro
   );
 }
 
-interface TreeItemProps<T = any> extends Omit<useRender.ComponentProps<"button">, "indent"> {
+interface TreeItemProps<T> extends Omit<useRender.ComponentProps<"button">, "indent"> {
   item: ItemInstance<T>;
   indent?: number;
 }
 
-function TreeItem<T = any>({ item, className, render, children, ...props }: TreeItemProps<T>) {
-  const parentContext = useTreeContext<T>();
+function TreeItem<T>({ item, className, render, children, ...props }: TreeItemProps<T>) {
+  const parentContext = useTreeContext();
   const { indent } = parentContext;
 
   const itemProps = typeof item.getProps === "function" ? item.getProps() : {};
@@ -81,7 +89,7 @@ function TreeItem<T = any>({ item, className, render, children, ...props }: Tree
   const mergedStyle = {
     ...propStyle,
     "--tree-padding": `${item.getItemMeta().level * indent}px`,
-  } as React.CSSProperties;
+  } as CSSProperties;
 
   const defaultProps = {
     "data-slot": "tree-item",
@@ -111,17 +119,17 @@ function TreeItem<T = any>({ item, className, render, children, ...props }: Tree
   );
 }
 
-interface TreeItemLabelProps<T = any> extends React.HTMLAttributes<HTMLSpanElement> {
+interface TreeItemLabelProps<T> extends HTMLAttributes<HTMLSpanElement> {
   item?: ItemInstance<T>;
 }
 
-function TreeItemLabel<T = any>({
+function TreeItemLabel<T>({
   item: propItem,
   children,
   className,
   ...props
 }: TreeItemLabelProps<T>) {
-  const { currentItem, toggleIconType } = useTreeContext<T>();
+  const { currentItem, toggleIconType } = useTreeContext();
   const item = propItem || currentItem;
 
   if (!item) {
@@ -133,7 +141,7 @@ function TreeItemLabel<T = any>({
     <span
       data-slot="tree-item-label"
       className={cn(
-        "bg-background in-data-[drag-target=true]:bg-accent in-data-[selected=true]:bg-accent in-data-[selected=true]:text-accent-foreground in-focus-visible:ring-ring/50 hover:bg-accent flex items-center gap-1 transition-colors not-in-data-[folder=true]:ps-7 in-focus-visible:ring-[3px] in-data-[search-match=true]:bg-blue-50! [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        "in-focus-visible:ring-ring/50 bg-background hover:bg-accent in-data-[selected=true]:bg-accent in-data-[selected=true]:text-accent-foreground in-data-[drag-target=true]:bg-accent flex items-center gap-1 transition-colors not-in-data-[folder=true]:ps-7 in-focus-visible:ring-[3px] in-data-[search-match=true]:bg-blue-50! [&_svg]:pointer-events-none [&_svg]:shrink-0",
         "rounded-md",
         "py-1.5",
         "px-2",
@@ -165,7 +173,7 @@ function TreeItemLabel<T = any>({
   );
 }
 
-function TreeDragLine({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+function TreeDragLine({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   const { tree } = useTreeContext();
 
   if (!tree || typeof tree.getDragLineStyle !== "function") {
@@ -180,7 +188,7 @@ function TreeDragLine({ className, ...props }: React.HTMLAttributes<HTMLDivEleme
     <div
       style={dragLine}
       className={cn(
-        "bg-primary before:border-primary before:bg-background absolute z-30 -mt-px h-0.5 w-[unset] before:absolute before:-top-[3px] before:left-0 before:size-2 before:border-2",
+        "bg-primary before:bg-background before:border-primary absolute z-30 -mt-px h-0.5 w-[unset] before:absolute before:-top-[3px] before:left-0 before:size-2 before:border-2",
         "before:rounded-full",
         className,
       )}

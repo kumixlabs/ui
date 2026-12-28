@@ -25,6 +25,7 @@ import { createPortal } from "react-dom";
 import { cn } from "@kumix/utils";
 import { type DismissReason, useDismiss } from "../../hooks/use-dismiss";
 import { useHoverGesture } from "../../hooks/use-hover-gesture";
+import { useHydrated } from "../../hooks/use-hydrated";
 import { useTapGesture } from "../../hooks/use-tap-gesture";
 import { devWarn } from "../../lib/dev-warn";
 import { assignRef } from "../../lib/merge-refs";
@@ -661,6 +662,7 @@ export function TooltipContent({
     onContentEnter,
     onContentLeave,
   } = useTooltipContext("TooltipContent");
+  const hydrated = useHydrated();
   const empty = isEmpty(children);
   const arrowRef = useRef<SVGSVGElement | null>(null);
 
@@ -668,7 +670,8 @@ export function TooltipContent({
     setEmpty(empty);
   }, [empty, setEmpty]);
 
-  if (typeof document === "undefined") return null;
+  // The server renders no portal, so the hydrating render can't either.
+  if (!hydrated) return null;
 
   return createPortal(
     <>

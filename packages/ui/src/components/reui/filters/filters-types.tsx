@@ -273,7 +273,11 @@ export interface FilterEditorProps<V = unknown, O = unknown> {
   labels: FilterLabels;
 }
 
-export type FilterEditor<V = unknown, O = unknown> = React.ComponentType<FilterEditorProps<V, O>>;
+/** A function component, which is what lets a concrete editor sit on an
+ *  unknown-typed field (see `FilterEditorRef`). */
+export type FilterEditor<V = unknown, O = unknown> = React.FunctionComponent<
+  FilterEditorProps<V, O>
+>;
 
 /**
  * An editor with its generics erased, for the registry. `unknown` rather than
@@ -285,16 +289,22 @@ export type AnyFilterEditor = React.ComponentType<FilterEditorProps<unknown, unk
 export type FilterEditorRegistry = Record<string, AnyFilterEditor>;
 
 /**
- * A registered editor's name, or a component. The `any` arm lets a CONCRETE
+ * A registered editor's name, or a component. The last arm lets a CONCRETE
  * editor sit on an unknown-typed field without a cast: props are contravariant,
- * so `FilterEditor<DateValue>` is not a `FilterEditor<unknown>`. The widening
- * happens once, inside `resolveFilterEditor`.
+ * so `FilterEditor<DateValue>` is not a `FilterEditor<unknown>`, but a method's
+ * parameter is bivariant, and every editor's props fit a record of the same
+ * keys. The widening happens once, inside `resolveFilterEditor`.
  */
 export type FilterEditorRef<V = unknown, O = unknown> =
   | string
   | FilterEditor<V, O>
-  // biome-ignore lint/suspicious/noExplicitAny: <>
-  | FilterEditor<any, any>;
+  | {
+      editor(
+        props: {
+          [K in keyof FilterEditorProps]: unknown;
+        },
+      ): ReturnType<FilterEditor>;
+    }["editor"];
 
 /** Context for a custom builder empty state. Its actions ARE the footer's. */
 export interface FilterEmptyStateContext {

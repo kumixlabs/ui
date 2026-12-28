@@ -59,7 +59,7 @@ and variants.
 
 ## Category priority
 
-Four component sources plus hooks and lib utilities:
+Six component categories plus hooks and shared utilities:
 
 | Category | Source                         | When to use                                                                                                                                                                                                                    |
 | -------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -67,7 +67,7 @@ Four component sources plus hooks and lib utilities:
 | `ui`     | shadcn/base-nova               | Default for standard primitives (dialog, button, select, etc.)                                                                                                                                                                 |
 | `motion` | beUI registry                  | When animation is the feature (tilt-card, morphing-modal, loader, dock, etc.)                                                                                                                                                  |
 | `agents` | beUI registry                  | AI/chat/LLM interaction UI (prompt-input, message, code-block, tool-approval, etc.)                                                                                                                                            |
-| `charts` | Financial & data visualization | When rendering financial/data charts (bump-chart, candlestick-chart, donut-chart, treemap, funnel-chart, order-book, price-target-fan, etc.)                                                                                   |
+| `charts` | Financial & data visualization | When rendering financial/data charts (bump-chart, candlestick-chart, donut-chart, dot-histogram, treemap, funnel-chart, order-book, price-target-fan, etc.)                                                                    |
 | `custom` | hand-written Kumix components  | Kumix-specific composites (confirm-dialog, global toast)                                                                                                                                                                       |
 | `hooks`  | package hooks                  | Behavioral hooks (use-mobile, use-slider, use-row-cursor, use-dismiss, use-controllable, etc.)                                                                                                                                 |
 | `lib`    | package lib & utilities        | Shared runtime: `sound` (`SoundProvider`/`useSound`), 48 `sounds/*` recipes, `layers` (overlay stack), `scroll-lock`, `i18n` (`LocaleProvider`), `ease` tokens, `focusable`, `merge-refs`, `touch`, `favicon`, `presence-gate` |
@@ -130,7 +130,6 @@ import { Alert, AlertDescription, AlertTitle } from "@kumix/ui/reui/alert";
 import { Badge } from "@kumix/ui/reui/badge";
 import { Kanban } from "@kumix/ui/reui/kanban";
 import { DataGrid } from "@kumix/ui/reui/data-grid/data-grid";
-import { DataGridCellSelection } from "@kumix/ui/reui/data-grid/data-grid-cell-selection";
 import { DataGridTable } from "@kumix/ui/reui/data-grid/data-grid-table";
 import { TiltCard } from "@kumix/ui/motion/tilt-card";
 import { Loader } from "@kumix/ui/motion/loader";

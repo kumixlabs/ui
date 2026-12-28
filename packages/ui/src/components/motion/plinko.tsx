@@ -5,6 +5,7 @@ import { type LucideIcon, Volume2, VolumeX, Zap, ZapOff } from "lucide-react";
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useHydratedReducedMotion } from "../../hooks/use-hydrated";
 import { devWarn } from "../../lib/dev-warn";
 import { EASE_IN, EASE_OUT } from "../../lib/ease";
 import { useMessages } from "../../lib/i18n";
@@ -158,6 +159,7 @@ export function Plinko({
 }: PlinkoProps) {
   const t = useMessages("plinko", plinkoMessages, labels);
   const reduce = useReducedMotion() ?? false;
+  const hidePegFlash = useHydratedReducedMotion();
   const [scope, animate] = useAnimate();
   const [balls, setBalls] = useState<Ball[]>([]);
   const [announcement, setAnnouncement] = useState("");
@@ -310,7 +312,7 @@ export function Plinko({
             cx={peg.x}
             cy={peg.y}
             r={PEG}
-            className="fill-foreground origin-center opacity-40 transform-fill"
+            className="fill-foreground [transform-origin:center] opacity-40 [transform-box:fill-box]"
           />
         ))}
 
@@ -412,7 +414,7 @@ export function Plinko({
           {dropLabel ?? t("drop")}
         </Button>
         {/* With reduced motion balls land at once and hit no pegs. */}
-        {reduce ? null : (
+        {hidePegFlash ? null : (
           <ToggleButton
             on={flashOn}
             onToggle={togglePegFlash}

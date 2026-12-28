@@ -357,6 +357,7 @@ React Hook Form pattern:
 ## Data Grid
 
 DataGrid wraps TanStack Table v9; it does not accept raw `data` and `columns`.
+Use `DataGridTable` for standard rows. Check the installed package before using older examples with spreadsheet editing, drag handles or virtual rows.
 
 ### v9 migration
 
@@ -410,45 +411,14 @@ const table = useTable({
   `cellClassName`, `skeleton`, `expandedContent`, `autoSize`, `cellEdit`, and
   `fillWidth`.
 - Interactive controls inside clickable rows must stop propagation.
-- Column DnD requires controlled `columnOrder`; row DnD IDs must match row IDs.
 - For React Compiler, selection checkboxes use `Subscribe` from
   `@tanstack/react-table` to track state atoms.
 
-### Cell selection and spreadsheet editing
+### Row and cell status
 
-Opt-in via `tableLayout.cellSelection` (plus `cellSelectionMode`: `"single"` |
-`"range"`, default `range`; `cellEditMode`: `"click"` | `"dblclick"`;
-`cellFillHandle` for the fill handle). The grid owns selection/editor state;
-data writes flow only through consumer callbacks:
-
-- `onCellsChange(details)` — the single write path. `details.changes` is
-  `Map<rowId, Map<columnId, { value, source }>>` where `source` is
-  `"paste" | "fill" | "clear" | "cut" | "edit"`. Cell-level
-  `details.rejected` (read-only / failed parse) is informational only — apply
-  or ignore, but never mutate rows the consumer did not send through writes.
-- Column writability is `meta.cellEdit` (`editable` boolean or per-row fn,
-  `parse(raw, row)` returns typed value or `undefined` to reject, `format`,
-  `clearValue`). `parse` returning `undefined` rejects that cell into
-  `rejected`. Without `parse`, the raw clipboard string passes through
-  unchanged (deliberate non-coercion).
-- `meta.cellEdit.control: "text" | "textarea"` opts into the built-in editor
-  overlay (opened by Enter/F2/typing/double-click). Without `control`, editing
-  stays consumer-owned via `onCellEditRequest`.
-- Clipboard: copy/cut emit TSV honoring `format`; paste tiles the block
-  (1×1 fills region, exact multiples repeat, oversize pastes once and
-  clamps). `onCellsCopy` observes after the clipboard write.
-- `onCellSelectionChange(snapshot)` reports resolved regions; render
-  `DataGridSelectionBar` (descendant of `DataGrid`) for a floating
-  selection-count chip; `DataGridCellSelection` (from
-  `@kumix/ui/reui/data-grid/data-grid-cell-selection`) mounts the headless
-  keyboard/pointer controller — required for cell selection to work; mount
-  once inside `<DataGrid>`, next to the table; props `apiRef` (imperative
-  `focusCell`/`clearSelection`/`scrollToCell`), `clipboard`, `keyboard`.
 - Status row/cell chrome: `getRowStatus` (`"new" | "dirty" | "deleted"`) and
   `getCellStatus` (`"dirty" | "invalid"`) drive tints and the edited-cell
   corner mark.
-- Undo aid: `invertDataGridCellsChange(previousDetails, rows)` inverts a
-  previously applied `onCellsChange` batch.
 
 ### i18n
 
@@ -473,10 +443,8 @@ shallow per section — replacing `labels` keeps defaults for the rest; label
 functions are replaced wholesale, never merged. Ship no grid copy via
 hard-coded text.
 
-### Column virtualization and fill width
+### Fill width
 
-- `columnVirtualizerOptions={{ enabled: true, overscan }}` on
-  `DataGridTableVirtual` (opt-in; row virtualization stays independent).
 - Under `columnsResizable`, exactly one `meta.fillWidth: true` column absorbs
   free viewport space (replaces the filler strip). A `meta.autoSize` column
   absorbs free space via reflow commits, which starves `fillWidth` to 0 —
@@ -512,8 +480,8 @@ the callback owns appending the draft row to consumer state.
 - Unknown field keys do not render. Static options filter client-side;
   `loadOptions` owns async query filtering. Keep field objects stable so
   internal option label caching is shared.
-- Nested/grouped editing, DnD reordering, and date editors live in
-  `FiltersAdvanced` (`filters-advanced`); flat bar is `Filters`/`FiltersRow`.
+- Use `FiltersAdvanced` (`filters-advanced`) for nested groups and drag reordering, or `Filters`/`FiltersRow` for a flat bar.
+- For dates, supply `field.editor` and handle parsing and formatting in the app. The built-in editors cover text, numbers, ranges, single and multiple selection, and booleans.
 
 ## Date Selector
 

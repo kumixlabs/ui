@@ -79,13 +79,16 @@ interface EventCalendarOccurrence<TData = unknown> {
 
 interface EventCalendarSegment<TData = unknown> {
   occurrence: EventCalendarOccurrence<TData>;
-  /** Zoned midnight of the segment's day; startMin/endMin count from it. */
+  /** When the segment's day starts, in the display zone. */
   day: Date;
   isStart: boolean;
   isEnd: boolean;
   continuesBefore: boolean;
   continuesAfter: boolean;
-  /** Timed only: minutes from the zoned day start. */
+  /**
+   * Timed only: what the clock shows, in minutes from midnight. A day is 1440 of
+   * them, on the days the clocks change too.
+   */
   startMin?: number;
   endMin?: number;
   /** Layout output: lane stacks month bars and all-day lanes;
@@ -147,6 +150,13 @@ interface EventCalendarState<TData = unknown> {
   view: CalendarView;
   /** Anchor date; navigation steps this, and both ranges derive from it. */
   date: Date;
+  /**
+   * True on the server and in the hydration render after it, which read no
+   * clock: no zoned date is computed there, as constructing one reads it.
+   * `date` is `date` or `defaultDate` then, else a placeholder; both ranges
+   * are empty, and the views render nothing.
+   */
+  datePending: boolean;
   /** Read by the "days" view only; other views ignore it. */
   dayCount: number;
   /** Full rendered grid incl. outside days - fetch remote data for THIS. */
@@ -183,7 +193,8 @@ interface EventCalendarProposedUpdate<TData = unknown> {
 
 /** false = reject/revert; void or true = accept; object = accept with adjustment. */
 type EventCalendarUpdateResult =
-  boolean | undefined | { start?: Date; end?: Date; allDay?: boolean };
+  // biome-ignore lint/suspicious/noConfusingVoidType: Callbacks can return void to accept the change.
+  boolean | void | { start?: Date; end?: Date; allDay?: boolean };
 
 /** A click is a point, not a range; `end` is present for timed slots. */
 interface EventCalendarSlotInfo {

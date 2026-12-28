@@ -188,6 +188,13 @@ interface GanttSlotDraft {
 interface GanttState<TData = unknown> {
   scale: GanttScale;
   date: Date;
+  /**
+   * True on the server and in the hydration render after it, which read no
+   * clock: no zoned date is computed there, as constructing one reads it.
+   * `date` is `date` or `defaultDate` then, else a placeholder; both ranges
+   * are empty, and the view renders nothing.
+   */
+  datePending: boolean;
   /** Full rendered axis range - fetch remote data for THIS, not for activeRange (the logical month/week). */
   visibleRange: GanttDateRange;
   activeRange: GanttDateRange;
@@ -210,6 +217,13 @@ interface GanttRangeInfo {
 }
 
 interface GanttProposedUpdate<TData = unknown> {
+  /**
+   * The event as it was before this change: a drag or resize hands over the
+   * stored event from when the gesture began, so putting its start, end and
+   * resourceId back undoes the commit (a recurring instance's own times are
+   * on `occurrence`). `updateEvent` (source "api") passes it with the patch
+   * already merged.
+   */
   event: GanttEvent<TData>;
   /** null when source === "api". */
   occurrence: GanttOccurrence<TData> | null;
@@ -221,7 +235,8 @@ interface GanttProposedUpdate<TData = unknown> {
 }
 
 /** false = reject/revert; void or true = accept; object = accept with adjustment. */
-type GanttUpdateResult = boolean | undefined | { start?: Date; end?: Date; allDay?: boolean };
+// biome-ignore lint/suspicious/noConfusingVoidType: Callbacks can return void to accept the change.
+type GanttUpdateResult = boolean | void | { start?: Date; end?: Date; allDay?: boolean };
 
 /** A click is a point, not a range; `end` is reserved for future gestures. */
 interface GanttSlotInfo {

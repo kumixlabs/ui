@@ -2,12 +2,8 @@
 
 "use client";
 
-import type {
-  ComponentProps,
-  CSSProperties,
-  KeyboardEvent as ReactKeyboardEvent,
-  ReactNode,
-} from "react";
+// Title: Code Block
+// Description: Shadcn code block with Shiki highlighting, streaming, diffs, folding and per-line interaction for AI chat UIs.
 import {
   Children,
   createContext,
@@ -23,9 +19,20 @@ import {
   useRef,
   useState,
 } from "react";
-
-import { cn } from "@kumix/utils";
-import { Button } from "../../ui/button";
+import type {
+  ComponentProps,
+  CSSProperties,
+  KeyboardEvent as ReactKeyboardEvent,
+  ReactNode,
+} from "react";
+import {
+  highlightCode,
+  markdownCodeProps,
+  markdownFences,
+  resolveCodeBlockLanguage,
+  stripNotationComments,
+  toPlainLines,
+} from "./code-block-highlight";
 import type {
   CodeBlockDiffSpec,
   CodeBlockLevelSpec,
@@ -37,14 +44,14 @@ import type {
   CodeBlockTransformer,
   CodeBlockWordSpec,
 } from "./code-block-highlight";
-import {
-  highlightCode,
-  markdownCodeProps,
-  markdownFences,
-  resolveCodeBlockLanguage,
-  stripNotationComments,
-  toPlainLines,
-} from "./code-block-highlight";
+import { cn } from "@kumix/utils";
+
+import { Button } from "../../ui/button";
+
+// `process` for the type checker only: a Vite app has no Node types, and
+// every bundler (Vite in dev and build, Next, webpack) replaces
+// process.env.NODE_ENV before a browser runs it.
+declare const process: { env: { NODE_ENV?: string } };
 
 /* -------------------------------------------------------------------------- */
 /*                                   Context                                   */
@@ -351,7 +358,7 @@ function computeFoldRegions(lines: CodeBlockLine[]): CodeBlockFoldRegion[] {
     if (blank(line.text)) continue;
     const own = indent(line.text);
 
-    while (stack.length && own <= stack[stack.length - 1].indent) {
+    while (stack.length && own <= stack[stack.length - 1]!.indent) {
       const open = stack.pop()!;
       if (open.last > open.start) {
         regions.push({ start: open.start, end: open.last });
@@ -445,7 +452,6 @@ type CodeBlockLineRowProps = {
   domIdBase?: string;
   startLine?: number;
   onSelect?: (line: number, extend: boolean) => void;
-  foldable?: boolean;
   foldRegion?: CodeBlockFoldRegion;
   folded?: boolean;
   onToggleFold?: (start: number) => void;
@@ -481,7 +487,7 @@ const CodeBlockLineRow = memo(function CodeBlockLineRow({
   const inGutter = actionsSide === "gutter" && !foldRegion;
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: <>
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Line pointer handling is separate from keyboard actions.
     <span
       data-slot="code-block-line"
       data-code-line={line.number}
@@ -496,6 +502,8 @@ const CodeBlockLineRow = memo(function CodeBlockLineRow({
       data-selected={selected || undefined}
       role={selectable ? "option" : undefined}
       aria-selected={selectable ? selected : undefined}
+      /* A blank line has no text to name its option. */
+      aria-label={selectable && !line.text.trim() ? "Blank line" : undefined}
       tabIndex={selectable ? -1 : undefined}
       onMouseDown={
         /* Shift-click is line-range selection here, but the browser also reads
@@ -588,7 +596,7 @@ const CodeBlockLineRow = memo(function CodeBlockLineRow({
         </button>
       ) : null}
       {actions && active ? (
-        // biome-ignore lint/a11y/useKeyWithClickEvents: <>
+        // biome-ignore lint/a11y/useKeyWithClickEvents: Line pointer handling is separate from keyboard actions.
         <span
           data-slot="code-block-line-actions"
           data-side={inGutter ? "gutter" : "end"}
@@ -818,12 +826,13 @@ function CodeBlock({
     previousTransformersRef.current = transformers;
   }, [transformers, streaming]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: <>
+  /* Highlighting off (no loadable language, `highlight` false, an empty
+     source) drops the last result here, as React's guarded update in render,
+     where an effect rendered the block twice. */
+  if (!shouldHighlight && highlighted !== null) setHighlighted(null);
+
   useEffect(() => {
-    if (!shouldHighlight) {
-      setHighlighted(null);
-      return;
-    }
+    if (!shouldHighlight) return;
 
     const [
       specThemes,
@@ -864,7 +873,7 @@ function CodeBlock({
     return () => {
       active = false;
     };
-  }, [shouldHighlight, deferredSource, language, transformers, specKey]);
+  }, [shouldHighlight, deferredSource, language, transformers, specKey, contentId]);
 
   /* Plain text is the floor, never a blank frame: the highlighter runs a
      chunk behind a stream, so its lines show as-is and the remainder appends
@@ -917,19 +926,23 @@ function CodeBlock({
   /* Latest-value refs, so the toggle callbacks below can be created ONCE.
      With state in their dep lists every selection or fold change minted new
      identities, which reached every row through `onSelect`/`onToggleFold` and
-     busted the row memo the streaming design rests on. */
+     busted the row memo the streaming design rests on. They are written
+     once a render commits, never during it: a render React throws away must
+     not move them. */
   const selectionStateRef = useRef({
     selection,
     selectedSet,
     controlled: selectedLines !== undefined,
     onSelectedLinesChange,
   });
-  selectionStateRef.current = {
-    selection,
-    selectedSet,
-    controlled: selectedLines !== undefined,
-    onSelectedLinesChange,
-  };
+  useIsoLayoutEffect(() => {
+    selectionStateRef.current = {
+      selection,
+      selectedSet,
+      controlled: selectedLines !== undefined,
+      onSelectedLinesChange,
+    };
+  });
 
   const commitSelection = useCallback((next: number[]) => {
     if (!selectionStateRef.current.controlled) setInternalSelected(next);
@@ -987,12 +1000,14 @@ function CodeBlock({
     controlled: folded !== undefined,
     onFoldedChange,
   });
-  foldStateRef.current = {
-    foldedValue,
-    foldedSet,
-    controlled: folded !== undefined,
-    onFoldedChange,
-  };
+  useIsoLayoutEffect(() => {
+    foldStateRef.current = {
+      foldedValue,
+      foldedSet,
+      controlled: folded !== undefined,
+      onFoldedChange,
+    };
+  });
 
   const commitFolded = useCallback((next: number[]) => {
     if (!foldStateRef.current.controlled) setInternalFolded(next);
@@ -1031,7 +1046,6 @@ function CodeBlock({
     return lines.filter((line) => !hidden.has(line.number));
   }, [foldable, foldedSet, foldStarts, lines, startLine]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: <>
   const configValue = useMemo<CodeBlockConfigValue>(
     () => ({
       language,
@@ -1054,6 +1068,7 @@ function CodeBlock({
       setWrap,
       wrapProp,
       isExpanded,
+      setExpanded,
       collapsible,
       streaming,
       contentId,
@@ -1153,7 +1168,6 @@ function CodeBlock({
   const surfaceProps: CodeBlockSurfaceProps = {
     lines: renderedLines,
     gutterMax: lines[lines.length - 1]?.number ?? startLine,
-    foldable,
     gutterChannel,
     actionsSide,
     foldStarts,
@@ -1248,11 +1262,27 @@ function CodeBlockContent({ className }: { className?: string }) {
 function containsElementType(node: ReactNode, type: unknown): boolean {
   for (const child of Children.toArray(node)) {
     if (!isValidElement(child)) continue;
-    if (child.type === type) return true;
+    if (resolveType(child.type) === type) return true;
     const inner = (child.props as { children?: ReactNode }).children;
     if (inner && containsElementType(inner, type)) return true;
   }
   return false;
+}
+
+/**
+ * In a Server Component a client component's type arrives as a `React.lazy`
+ * wrapper. This block's own parts share its file, so theirs is loaded by now;
+ * one still loading is somebody else's, and is left alone.
+ */
+function resolveType(type: unknown): unknown {
+  if (typeof type !== "object" || type === null || !("_init" in type) || !("_payload" in type)) {
+    return type;
+  }
+  try {
+    return (type._init as (payload: unknown) => unknown)(type._payload);
+  } catch {
+    return type;
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1270,7 +1300,6 @@ type CodeBlockSurfaceProps = {
   toggleLine: (line: number, extend: boolean) => void;
   visibleLines?: number;
   gutterMax: number;
-  foldable: boolean;
   gutterChannel: boolean;
   actionsSide: CodeBlockLineActionsSide;
   foldStarts: Map<number, CodeBlockFoldRegion>;
@@ -1300,7 +1329,6 @@ function CodeBlockSurface({
   toggleLine,
   visibleLines,
   gutterMax,
-  foldable,
   gutterChannel,
   actionsSide,
   foldStarts,
@@ -1376,7 +1404,7 @@ function CodeBlockSurface({
      includes what just arrived. Re-attached per chunk rather than diffed,
      which is a handful of listener swaps a second and keeps this correct when
      the scrolling element changes underneath. */
-  // biome-ignore lint/correctness/useExhaustiveDependencies: <>
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reattach the scroll listener when line count changes.
   useEffect(() => {
     if (!streaming) return;
     const scroller = resolveScroller();
@@ -1528,18 +1556,20 @@ function CodeBlockSurface({
         ref={viewportRef}
         data-slot="code-block-viewport"
         id={contentId}
-        role="region"
-        aria-label={label}
+        // Selectable, the block is a listbox: the element that holds the focus and names the
+        // active line (aria-activedescendant) is the composite that owns the lines.
+        role={selectable ? "listbox" : "region"}
+        aria-label={selectable ? `${label} lines` : label}
+        aria-multiselectable={selectable || undefined}
         aria-busy={streaming || undefined}
         aria-activedescendant={
           selectable && activeLine !== null ? `${contentId}-L${activeLine}` : undefined
         }
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: <>
         tabIndex={0}
         onScroll={handleScroll}
         onKeyDown={handleKeyDown}
         className={cn(
-          "focus-visible:ring-ring/50 relative min-w-0 rounded-[inherit] outline-none focus-visible:ring-[3px]",
+          "peer relative min-w-0 rounded-[inherit] outline-none",
           /* Composed under an ancestor scroller the surface scrolls NOTHING
              itself: both axes belong to the ancestor, whose viewport picks up
              the pre's overflowing width, and the sticky number cell anchors
@@ -1562,10 +1592,8 @@ function CodeBlockSurface({
           dir="ltr"
           data-code-line-numbers={showLineNumbers || undefined}
           data-wrap={wrap || undefined}
-          role={selectable ? "listbox" : undefined}
+          role={selectable ? "presentation" : undefined}
           data-selectable={selectable || undefined}
-          aria-multiselectable={selectable || undefined}
-          aria-label={selectable ? `${label} lines` : undefined}
           onPointerOver={trackActive}
           onPointerLeave={clearActive}
           onFocus={trackActive}
@@ -1577,7 +1605,7 @@ function CodeBlockSurface({
                    a floor of 100% of a scroll container that is itself wider
                    than the viewport, and wrapping still leaves a stray
                    horizontal scrollbar. */
-            wrap && "w-full max-w-full min-w-0 wrap-break-word whitespace-pre-wrap",
+            wrap && "w-full max-w-full min-w-0 break-words whitespace-pre-wrap",
             showLineNumbers && "pl-(--code-block-gutter-width)",
             /* The expand control floats over the surface in BOTH states, so
                    an expanded block reserves a row of clearance rather than
@@ -1594,7 +1622,7 @@ function CodeBlockSurface({
                   Chrome: forcing one row visible restored only that row's
                   number). Windowing here means rendering fewer rows, not
                   containing them. */}
-          {/* presentation, so the listbox owns its options directly. */}
+          {/* presentation, as the pre is, so the listbox owns its options directly. */}
           <code data-slot="code-block-code" role={selectable ? "presentation" : undefined}>
             {lines.map((line) => (
               <CodeBlockLineRow
@@ -1610,7 +1638,6 @@ function CodeBlockSurface({
                 domIdBase={contentId}
                 startLine={startLine}
                 onSelect={toggleDisplayed}
-                foldable={foldable}
                 foldRegion={foldStarts.get(line.number - startLine + 1)}
                 folded={foldedSet.has(line.number - startLine + 1)}
                 onToggleFold={onToggleFold}
@@ -1619,6 +1646,12 @@ function CodeBlockSurface({
           </code>
         </pre>
       </div>
+      {/* The viewport's focus ring, as a layer over it: a ring of its own is clipped by the block
+          and lies under the sticky line numbers. */}
+      <div
+        aria-hidden="true"
+        className="peer-focus-visible:ring-ring/50 peer-focus-visible:outline-ring/50 pointer-events-none absolute inset-0 z-20 rounded-[inherit] -outline-offset-1 ring-inset peer-focus-visible:ring-[3px] peer-focus-visible:outline-1"
+      />
     </div>
   );
 }
@@ -1748,7 +1781,6 @@ function CodeBlockCopyButton({
   children,
   ...props
 }: CodeBlockCopyButtonProps) {
-  const context = useContext(CodeBlockConfigContext);
   const inHeader = useContext(CodeBlockHeaderContext);
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -1774,7 +1806,6 @@ function CodeBlockCopyButton({
 
   const document_ = useContext(CodeBlockDocumentContext);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: <>
   const handleClick = useCallback(() => {
     /* Server-highlighted blocks pass `lines` and no `code`, so the document
        text is the fallback; without it this rendered a labelled control that
@@ -1799,7 +1830,7 @@ function CodeBlockCopyButton({
         onCopyError?.(error);
       },
     );
-  }, [value, context, document_, onCopy, onCopyError]);
+  }, [value, document_, onCopy, onCopyError]);
 
   return (
     <Button
@@ -1816,8 +1847,8 @@ function CodeBlockCopyButton({
         "shrink-0 [&_svg]:size-3.5",
         resolvedPosition === "pinned" &&
           /* Physical `right`, not logical `end`: the code surface is forced
-dir="ltr", so in an RTL app the logical inset landed the button
-over the first characters instead of the trailing edge. */
+           dir="ltr", so in an RTL app the logical inset landed the button
+           over the first characters instead of the trailing edge. */
           "absolute top-(--code-block-copy-top) right-(--code-block-copy-inset) z-20",
         resolvedPosition === "pinned" &&
           !alwaysVisible &&
@@ -1898,7 +1929,7 @@ function CodeBlockExpandButton({
            state only. Expanded, the surface already reserves a clear row for
            this control, and keeping the gradient just dimmed the last real
            line of code. */
-        !expanded && "from-card via-card/85 bg-linear-to-t to-transparent",
+        !expanded && "from-card via-card/85 bg-gradient-to-t to-transparent",
         className,
       )}
     >
@@ -2064,7 +2095,7 @@ function CodeBlockDownloadButton({
 
 function CodeBlockLineActions({ children, side = "end" }: CodeBlockLineActionsProps) {
   const registry = useContext(CodeBlockActionsContext);
-  const owner = useRef({}).current;
+  const [owner] = useState(() => ({}));
 
   useEffect(() => {
     registry?.register(owner, children, side);
@@ -2121,6 +2152,12 @@ function useCodeBlockSelection() {
   return { selectable, selectedLines, toggleLine, clearSelection };
 }
 
+/* Re-exported so a consumer wires an AI transcript from one import path. */
+export { markdownCodeProps, markdownFences };
+export {
+  ansiToLines,
+  parseUnifiedDiff,
+} from "./code-block-highlight";
 export type {
   CodeBlockDiffSpec,
   CodeBlockHighlightOptions,
@@ -2135,14 +2172,9 @@ export type {
   CodeBlockTransformer,
   CodeBlockWordSpec,
 } from "./code-block-highlight";
-export {
-  ansiToLines,
-  parseUnifiedDiff,
-} from "./code-block-highlight";
-/* Re-exported so a consumer wires an AI transcript from one import path. */
+
 export {
   CodeBlock,
-  CodeBlockContent,
   CodeBlockCopyButton,
   CodeBlockDownloadButton,
   CodeBlockExpandButton,
@@ -2150,9 +2182,8 @@ export {
   CodeBlockLanguage,
   CodeBlockLineActions,
   CodeBlockTitle,
+  CodeBlockContent,
   CodeBlockWrapToggle,
-  markdownCodeProps,
-  markdownFences,
   useCodeBlockConfig,
   useCodeBlockFolding,
   useCodeBlockSelection,

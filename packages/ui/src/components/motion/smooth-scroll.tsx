@@ -13,6 +13,8 @@ import type Lenis from "lenis";
 import { ReactLenis, useLenis } from "lenis/react";
 import { type MotionValue, useMotionValue, useReducedMotion } from "motion/react";
 
+import { useHydratedReducedMotion } from "../../hooks/use-hydrated";
+
 // Lenis' own expo-out curve - the canonical smooth-scroll easing. Kept as a
 // named local fn (not a lib/ease token) because tokens are bezier control
 // points for the motion lib, while Lenis needs a (t) => number easing fn.
@@ -150,7 +152,9 @@ export function SmoothScroll({
   touch = false,
   className,
 }: SmoothScrollProps) {
-  const reduce = useReducedMotion();
+  // Picks the wrapper, and the native listener must follow the wrapper that is
+  // mounted, so everything here reads the hydrated value.
+  const reduce = useHydratedReducedMotion();
   const scrollY = useMotionValue(0);
   const progress = useMotionValue(0);
   const velocity = useMotionValue(0);
@@ -183,7 +187,7 @@ export function SmoothScroll({
 
   // Reduced motion drives the native listener; the Lenis path leaves it
   // disabled and lets LenisBridge feed the values instead.
-  useNativeScrollSync(!!reduce, nativeSource, scrollY, progress, velocity);
+  useNativeScrollSync(reduce, nativeSource, scrollY, progress, velocity);
 
   const api = useMemo<SmoothScrollApi>(
     () => ({ lenis: lenisRef.current, scrollY, progress, velocity, scrollTo }),

@@ -491,7 +491,9 @@ export function FilterRangeEditor<V, O>({
   const update = (index: 0 | 1, raw: string) => {
     const next = [tuple[0], tuple[1]];
     next[index] = raw === "" ? undefined : Number(raw);
-    onValueChange(next as V);
+    // Both ends emptied is no value, not a range of two blanks.
+    const isEmpty = next.every((bound) => bound === undefined);
+    onValueChange((isEmpty ? undefined : next) as V);
   };
 
   return (
@@ -793,7 +795,7 @@ export function FilterMenu({
 
     // The SCHEMA's order inside each group unless the field asks otherwise:
     // option order is usually semantic.
-    const ordered =
+    const ordered: [FilterListItem[], FilterListItem[], FilterListItem[]] =
       sortSelected === "label"
         ? [
             [...chosen].sort((a, b) => a.label.localeCompare(b.label)),
@@ -841,8 +843,8 @@ export function FilterMenu({
       // MERGED, never replaced: the two boundaries usually fall on one row, and
       // overwriting `data` dropped the flag the accessible name is built from.
       next[index] = {
-        ...next[index],
-        data: { ...next[index].data, divider: true },
+        ...next[index]!,
+        data: { ...next[index]!.data, divider: true },
       };
     }
     return next;

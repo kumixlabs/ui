@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 // Base UI's ScrollArea re-measures its thumb + overflow on mount, viewport
@@ -49,6 +50,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../
 import {
   DEFAULT_ROW_ALIGN,
   type GanttColumn,
+  type GanttSettings,
   resolveScheduleMode,
   resolveTimelineLines,
   useGantt,
@@ -66,6 +68,7 @@ import {
 } from "./gantt-dnd";
 import {
   buildDependencyPath,
+  type GanttDependencyGeometry,
   type GanttLaneMemo,
   getBaselineVariance,
   getDayKey,
@@ -87,49 +90,47 @@ import type {
   GanttOccurrence,
   GanttResource,
   GanttResourceReorder,
+  GanttScheduleMode,
   GanttSegment,
 } from "./gantt-types";
 
-/** Current time, refreshed on an interval and on tab focus. */
-function useNow(intervalMs = 30_000): Date {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const tick = () => setNow(new Date());
-    const id = setInterval(tick, intervalMs);
-    document.addEventListener("visibilitychange", tick);
-    window.addEventListener("focus", tick);
-    return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", tick);
-      window.removeEventListener("focus", tick);
-    };
-  }, [intervalMs]);
-  return now;
+/** Calls `tick` on an interval and on tab focus. */
+const subscribeEvery = (intervalMs: number) => (tick: () => void) => {
+  const id = setInterval(tick, intervalMs);
+  document.addEventListener("visibilitychange", tick);
+  window.addEventListener("focus", tick);
+  return () => {
+    clearInterval(id);
+    document.removeEventListener("visibilitychange", tick);
+    window.removeEventListener("focus", tick);
+  };
+};
+const NOW_TICK_MS = 30_000;
+const subscribeToNow = subscribeEvery(NOW_TICK_MS);
+const subscribeToToday = subscribeEvery(60_000);
+// A snapshot must hold still between ticks, so now is floored to the tick.
+const readNow = () => Math.floor(Date.now() / NOW_TICK_MS) * NOW_TICK_MS;
+const noTime = () => null;
+
+/**
+ * Current time in ms, refreshed on an interval and on tab focus. null on the
+ * server, which draws no now line: its markup never depends on when it ran.
+ */
+function useNow(): number | null {
+  return useSyncExternalStore(subscribeToNow, readNow, noTime);
 }
 
 /**
- * Today's zoned day key, re-rendering only at the midnight rollover (and on
- * focus/visibility) - the grid needs day granularity, not the 30s now tick.
+ * Today's zoned day start in ms, re-rendering only at the midnight rollover
+ * (and on focus/visibility) - the grid needs day granularity, not the 30s now
+ * tick. null on the server, so no day is today there.
  */
-function useTodayKey(timeZone: string): string {
-  const [key, setKey] = useState(() => getDayKey(new Date(), timeZone));
-  useEffect(() => {
-    const tick = () =>
-      setKey((prev) => {
-        const next = getDayKey(new Date(), timeZone);
-        return next === prev ? prev : next;
-      });
-    tick();
-    const id = setInterval(tick, 60_000);
-    document.addEventListener("visibilitychange", tick);
-    window.addEventListener("focus", tick);
-    return () => {
-      clearInterval(id);
-      document.removeEventListener("visibilitychange", tick);
-      window.removeEventListener("focus", tick);
-    };
-  }, [timeZone]);
-  return key;
+function useTodayStart(timeZone: string): number | null {
+  const getSnapshot = useCallback(
+    () => zonedStartOfDay(new Date(), timeZone).getTime(),
+    [timeZone],
+  );
+  return useSyncExternalStore(subscribeToToday, getSnapshot, noTime);
 }
 
 /**
@@ -213,6 +214,29 @@ function laneTopRem(
 /** Height of a stack of `count` lanes, inter-lane gaps included. */
 function laneBlockRem(count: number, laneHeightRem: number, laneGapRem: number): number {
   return count * laneHeightRem + (count - 1) * laneGapRem;
+}
+
+/**
+ * A row of `count` lanes. Lane 0 keeps the inset it has in a one-lane row
+ * (minRowHeight centres a lone bar, rowPadding is the floor) at every lane
+ * count, so a drop that adds or removes a lane grows or shrinks the row BELOW
+ * and the bars and tree label above it never move. Centring the stack instead
+ * moved them 2px each way. The layout pass and the drag-create draft both
+ * read this, so the row a draft reserves is the row its commit lands on.
+ */
+function rowLayoutRem(
+  count: number,
+  laneHeightRem: number,
+  laneGapRem: number,
+  rowPaddingRem: number,
+  minRowRem: number,
+): { laneOffsetRem: number; heightRem: number } {
+  const laneOffsetRem = Math.max((minRowRem - laneHeightRem) / 2, rowPaddingRem);
+  const blockRem = laneBlockRem(count, laneHeightRem, laneGapRem);
+  return {
+    laneOffsetRem,
+    heightRem: Math.max(minRowRem, laneOffsetRem + blockRem + rowPaddingRem),
+  };
 }
 /** Bars narrower than this flip their title outside in barLabel "auto". */
 const AUTO_LABEL_MIN_REM = 7;
@@ -303,7 +327,7 @@ interface TimelineRowBars {
   /** Mode this row was packed under; the draft overlay must honour it. */
   scheduleMode: "single" | "multiple";
   heightRem: number;
-  /** Gap above the first bar; equal to every other gap in the row. */
+  /** Gap above the first bar: the one-lane inset at every lane count. */
   laneOffsetRem: number;
   /**
    * The band the FIRST schedule occupies, its gaps included. The tree cell
@@ -338,6 +362,14 @@ interface TimelineReorderState {
 /** Shared empty set so rows without dependency data never churn on identity. */
 const EMPTY_ID_SET: ReadonlySet<string> = new Set();
 
+/**
+ * A pane's focus ring, on the box around its scroller, as a layer over what
+ * the pane holds: a ring of the scroller's own is clipped by the view and
+ * lies under the sticky header and the scrollbar rail.
+ */
+const SCROLL_RING_CLASS =
+  "after:ring-ring/50 after:outline-ring/50 after:pointer-events-none after:absolute after:inset-0 after:z-40 after:rounded-[inherit] after:-outline-offset-1 after:ring-inset has-[>[data-slot=scroll-area-viewport]:focus-visible]:after:ring-[3px] has-[>[data-slot=scroll-area-viewport]:focus-visible]:after:outline-1 *:data-[slot=scroll-area-viewport]:focus-visible:ring-0 *:data-[slot=scroll-area-viewport]:focus-visible:outline-none";
+
 /** One finish-to-start arrow, both anchors in track rem coordinates. */
 interface DependencyEdge {
   key: string;
@@ -356,6 +388,13 @@ interface GanttViewProps extends useRender.ComponentProps<"div"> {
   interval?: number;
 }
 
+/** A gesture's cursor over the whole page, with text selection off; null
+ *  hands both back. */
+function setBodyGestureCursor(cursor: string | null) {
+  document.body.style.cursor = cursor ?? "";
+  document.body.style.userSelect = cursor === null ? "" : "none";
+}
+
 /** The pane's scrollable viewport (custom ScrollArea or native host). */
 function getPaneViewport(pane: HTMLElement | null): HTMLElement | null {
   return pane?.querySelector<HTMLElement>("[data-slot=scroll-area-viewport]") ?? null;
@@ -371,7 +410,323 @@ function setScrollStart(viewport: HTMLElement, value: number) {
   viewport.scrollLeft = getComputedStyle(viewport).direction === "rtl" ? -value : value;
 }
 
-function GanttView({ className, render, interval: intervalProp, ...props }: GanttViewProps) {
+function GanttView(props: GanttViewProps) {
+  const datePending = useGanttSelector((state) => state.datePending);
+  return datePending ? <GanttPendingView {...props} /> : <GanttTimeline {...props} />;
+}
+
+/** While the date is pending (datePending), the view is its box, empty. */
+function GanttPendingView({ className, render, ...props }: GanttViewProps) {
+  const viewConfig = useGanttViewConfig();
+  // interval is the timeline's own prop, kept off the box
+  const boxProps = { ...props };
+  delete boxProps.interval;
+  const defaultProps = {
+    "data-slot": "gantt-view",
+    className: cn(
+      "flex min-h-0 flex-1 flex-col overflow-hidden",
+      viewConfig.classNames?.view,
+      className,
+    ),
+  };
+  return useRender({
+    defaultTagName: "div",
+    render,
+    props: mergeProps<"div">(defaultProps, boxProps),
+  });
+}
+
+/** What a layout pass reads, besides the lanes the pass before it settled on. */
+interface TimelineLayoutInputs {
+  rows: TimelineRow[];
+  occurrences: GanttOccurrence[];
+  allEvents: GanttEvent[];
+  rangeStartMs: number;
+  rangeEndMs: number;
+  i18n: GanttSettings["i18n"];
+  summaryBars: boolean;
+  baselineBars: boolean;
+  descendantIds: Map<string, string[]>;
+  subtreeProgress: Map<string, number | null>;
+  laneHeightRem: number;
+  rowPaddingRem: number;
+  laneGapRem: number;
+  minRowRem: number;
+  scheduleMode: GanttScheduleMode;
+}
+
+/** A layout pass: what it read, the packed rows, the lanes it settled on. */
+interface TimelineLayout {
+  inputs: TimelineLayoutInputs;
+  bars: Map<string, TimelineRowBars>;
+  lanes: Map<string, GanttLaneMemo>;
+}
+
+/**
+ * Packs every row's bars into lanes. A schedule whose times are unchanged
+ * keeps the lane it held in previousLanes (packTimedSegments), so an edit
+ * moves only the schedule it touched.
+ */
+function layoutTimelineRows(
+  inputs: TimelineLayoutInputs,
+  previousLanes: Map<string, GanttLaneMemo> | undefined,
+): TimelineLayout {
+  const {
+    rows,
+    occurrences,
+    allEvents,
+    rangeStartMs,
+    rangeEndMs,
+    i18n,
+    summaryBars,
+    baselineBars,
+    descendantIds,
+    subtreeProgress,
+    laneHeightRem,
+    rowPaddingRem,
+    laneGapRem,
+    minRowRem,
+    scheduleMode,
+  } = inputs;
+  const map = new Map<string, TimelineRowBars>();
+  // read the lanes the previous pass settled on, write the ones this pass
+  // settles on; rebuilding (not mutating) prunes schedules that are gone
+  const nextLanes = new Map<string, GanttLaneMemo>();
+  const totalMin = (rangeEndMs - rangeStartMs) / 60000;
+  // one pass: occurrences grouped by resource, plus per-resource envelopes
+  // for the parent rollups (never O(rows x occurrences))
+  const byResource = new Map<string, GanttOccurrence[]>();
+  const envelopes = new Map<string, { fromMin: number; toMin: number }>();
+  for (const occ of occurrences) {
+    const rid = occ.event.resourceId;
+    if (!rid) continue;
+    const list = byResource.get(rid);
+    if (list) list.push(occ);
+    else byResource.set(rid, [occ]);
+    const fromMin = Math.max((occ.start.getTime() - rangeStartMs) / 60000, 0);
+    const toMin = Math.min((occ.end.getTime() - rangeStartMs) / 60000, totalMin);
+    const env = envelopes.get(rid);
+    if (!env) {
+      envelopes.set(rid, { fromMin, toMin });
+    } else {
+      env.fromMin = Math.min(env.fromMin, fromMin);
+      env.toMin = Math.max(env.toMin, toMin);
+    }
+  }
+  // Planned windows group by node in a pass of their own, over EVENTS: an
+  // event whose actual bar slipped clear of the range has no occurrence
+  // above, but its plan should still show where it was missed. The same
+  // pass records each node's latest actual end (all-time, like the summary
+  // rollup) for the row-baseline variance readout.
+  const baselinesByResource = new Map<
+    string,
+    Array<{ event: GanttEvent; baseline: GanttBaseline }>
+  >();
+  const latestEndByResource = new Map<string, number>();
+  if (baselineBars) {
+    for (const event of allEvents) {
+      if (!event.resourceId) continue;
+      const endMsActual = event.end.getTime();
+      const prev = latestEndByResource.get(event.resourceId);
+      if (prev === undefined || endMsActual > prev) {
+        latestEndByResource.set(event.resourceId, endMsActual);
+      }
+      const baseline = resolveEventBaseline(event);
+      if (!baseline) continue;
+      const startMs = baseline.start.getTime();
+      const endMs = baseline.end.getTime();
+      // half-open like the bars; the closed compare keeps a planned
+      // milestone sitting exactly on a range edge visible
+      const visible = baseline.milestone
+        ? startMs >= rangeStartMs && startMs <= rangeEndMs
+        : startMs < rangeEndMs && endMs > rangeStartMs;
+      if (!visible) continue;
+      const list = baselinesByResource.get(event.resourceId);
+      const entry = { event, baseline };
+      if (list) list.push(entry);
+      else baselinesByResource.set(event.resourceId, [entry]);
+    }
+  }
+  for (const row of rows) {
+    const mine = byResource.get(row.resource.id) ?? [];
+    const segments: GanttSegment[] = mine.map((occurrence) => ({
+      occurrence,
+      day: new Date(rangeStartMs),
+      isStart: occurrence.start.getTime() >= rangeStartMs,
+      isEnd: occurrence.end.getTime() <= rangeEndMs,
+      continuesBefore: occurrence.start.getTime() < rangeStartMs,
+      continuesAfter: occurrence.end.getTime() > rangeEndMs,
+      startMin: Math.max((occurrence.start.getTime() - rangeStartMs) / 60000, 0),
+      endMin: Math.min((occurrence.end.getTime() - rangeStartMs) / 60000, totalMin),
+    }));
+    const mode = resolveScheduleMode(row.resource, scheduleMode);
+    packTimedSegments(segments, { mode, preferredLanes: previousLanes });
+    for (const segment of segments) {
+      nextLanes.set(getLaneKey(segment.occurrence), {
+        lane: segment.column ?? 0,
+        startMs: segment.occurrence.start.getTime(),
+        endMs: segment.occurrence.end.getTime(),
+      });
+    }
+    const laneCount = segments.reduce(
+      (max, segment) => Math.max(max, (segment.column ?? 0) + 1),
+      1,
+    );
+    // The ghost rides its bar's settled lane so plan and actual read as one
+    // task; pure overlay geometry, never an input to packing or laneCount.
+    const plans = baselinesByResource.get(row.resource.id);
+    const laneByEvent = plans
+      ? new Map(segments.map((segment) => [segment.occurrence.eventId, segment.column ?? 0]))
+      : null;
+    const baselines: RowBaseline[] = plans
+      ? plans.flatMap(({ event, baseline }) => {
+          // An ORPHAN plan (its bar slipped clear of the range) cannot ride
+          // its bar's lane. Lane 0 would pin it under whatever unrelated bar
+          // sits there, silently mis-attributing the plan, so it takes the
+          // lowest lane that is FREE for its window - and when the row has
+          // no free lane, it is omitted: absence beats a false attribution.
+          // "single" keeps one shared track, so 0 is honest there.
+          let lane = laneByEvent?.get(event.id);
+          if (lane === undefined) {
+            if (mode === "single" || segments.length === 0) {
+              lane = 0;
+            } else {
+              const free = lowestFreeLane(
+                segments,
+                baseline.start.getTime(),
+                baseline.end.getTime(),
+              );
+              if (free >= laneCount) return [];
+              lane = free;
+            }
+          }
+          return [
+            {
+              event,
+              baseline,
+              startMin: Math.max((baseline.start.getTime() - rangeStartMs) / 60000, 0),
+              endMin: Math.min((baseline.end.getTime() - rangeStartMs) / 60000, totalMin),
+              lane,
+              variance: getBaselineVariance(event) ?? "on-time",
+            },
+          ];
+        })
+      : [];
+    let from = Infinity;
+    let to = -Infinity;
+    for (const segment of segments) {
+      from = Math.min(from, (segment.startMin ?? 0) / totalMin);
+      to = Math.max(to, (segment.endMin ?? 0) / totalMin);
+    }
+
+    // Parent rollup from the subtree's bars: envelope clamped to the range,
+    // progress weighted by each bar's full duration
+    let summary: TimelineRowBars["summary"] = null;
+    if (row.isGroup && segments.length === 0 && summaryBars) {
+      let sumFrom = Infinity;
+      let sumTo = -Infinity;
+      for (const id of descendantIds.get(row.resource.id) ?? []) {
+        const env = envelopes.get(id);
+        if (!env) continue;
+        sumFrom = Math.min(sumFrom, env.fromMin / totalMin);
+        sumTo = Math.max(sumTo, env.toMin / totalMin);
+      }
+      if (sumTo > sumFrom) {
+        summary = {
+          from: sumFrom,
+          to: sumTo,
+          // all-time completion (matches a consumer's tree rollup), not the
+          // visible-range slice - task progress is independent of scroll
+          progress: subtreeProgress.get(row.resource.id) ?? null,
+        };
+      }
+    }
+
+    // The node's OWN planned window: a band behind all of its lanes.
+    // Variance reads the latest actual end - the subtree's for a group,
+    // matching the summary rollup's all-time philosophy.
+    let rowBaseline: RowLevelBaseline | null = null;
+    if (baselineBars) {
+      const plan = resolveEventBaseline(row.resource);
+      if (plan) {
+        const planStartMs = plan.start.getTime();
+        const planEndMs = plan.end.getTime();
+        const planVisible = plan.milestone
+          ? planStartMs >= rangeStartMs && planStartMs <= rangeEndMs
+          : planStartMs < rangeEndMs && planEndMs > rangeStartMs;
+        if (planVisible) {
+          const ids = row.isGroup
+            ? [row.resource.id, ...(descendantIds.get(row.resource.id) ?? [])]
+            : [row.resource.id];
+          let latest: number | undefined;
+          for (const id of ids) {
+            const end = latestEndByResource.get(id);
+            if (end !== undefined && (latest === undefined || end > latest)) {
+              latest = end;
+            }
+          }
+          rowBaseline = {
+            baseline: plan,
+            startMin: Math.max((planStartMs - rangeStartMs) / 60000, 0),
+            endMin: Math.min((planEndMs - rangeStartMs) / 60000, totalMin),
+            variance:
+              latest === undefined
+                ? null
+                : latest > planEndMs
+                  ? "late"
+                  : latest < planEndMs
+                    ? "early"
+                    : "on-time",
+          };
+        }
+      }
+    }
+
+    const { laneOffsetRem, heightRem } = rowLayoutRem(
+      laneCount,
+      laneHeightRem,
+      laneGapRem,
+      rowPaddingRem,
+      minRowRem,
+    );
+
+    map.set(row.resource.id, {
+      segments,
+      laneCount,
+      baselines,
+      rowBaseline,
+      draftLane: null,
+      scheduleMode: mode,
+      heightRem,
+      laneOffsetRem,
+      bandRem: laneHeightRem + laneOffsetRem * 2,
+      extent:
+        segments.length > 0
+          ? {
+              from,
+              to,
+              color: segments[0]!.occurrence.event.color,
+              label:
+                segments.length === 1
+                  ? segments[0]!.occurrence.event.title
+                  : i18n.labels.events(segments.length),
+              startMs: Math.min(...segments.map((s) => s.occurrence.start.getTime())),
+            }
+          : summary
+            ? {
+                from: summary.from,
+                to: summary.to,
+                label: row.resource.title,
+                startMs: rangeStartMs + summary.from * (rangeEndMs - rangeStartMs),
+              }
+            : null,
+      summary,
+    });
+  }
+  return { inputs, bars: map, lanes: nextLanes };
+}
+
+function GanttTimeline({ className, render, interval: intervalProp, ...props }: GanttViewProps) {
   const instance = useGantt();
   const settings = useGanttSettings();
   const viewConfig = useGanttViewConfig();
@@ -420,7 +775,8 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
   const snapMin = scale === "day" ? settings.snapDuration : 24 * 60;
   // day-granular time input so the today highlight rolls over at midnight
   // without the whole grid re-rendering on the 30s now tick
-  const todayDayKey = useTodayKey(timeZone);
+  const todayStart = useTodayStart(timeZone);
+  const todayDayKey = todayStart === null ? "" : getDayKey(new Date(todayStart), timeZone);
 
   const rows = useMemo(() => {
     const result: TimelineRow[] = [];
@@ -443,11 +799,10 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
   const { units, groups, unitWidthRem } = useMemo(() => {
     const units: TimelineUnit[] = [];
     const groups: TimelineGroup[] = [];
-    // day-start ms for the today window checks; recomputed when the day key
-    // rolls over (this memo depends on todayDayKey)
-    const todayStartMs = zonedStartOfDay(new Date(), timeZone).getTime();
+    // day-start ms for the today window checks; recomputed when the day
+    // rolls over. NaN on the server, which no window contains.
+    const todayStartMs = todayStart ?? Number.NaN;
     if (scale === "day") {
-      const labelFormat = interval % 60 === 0 ? settings.i18n.formats.timeGutter : "h:mm";
       // walk whole days: infinite scroll can extend the range past one day
       let dayCursor = zonedStartOfDay(range.start, timeZone);
       while (dayCursor.getTime() < rangeEndMs) {
@@ -458,6 +813,11 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
         let span = 0;
         for (let m = 0; m < dayMinutes; m += interval) {
           const time = addMinutes(zonedDay, m);
+          // off the hour with whole hours too, after a change of half an hour
+          const labelFormat =
+            interval % 60 === 0 && time.getMinutes() === 0
+              ? settings.i18n.formats.timeGutter
+              : "h:mm";
           // a DST day whose minutes don't divide evenly leaves a short
           // final unit; its weight must be its REAL share or bars drift
           const weight = Math.min(interval, dayMinutes - m) / interval;
@@ -602,6 +962,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
     settings.locale,
     settings.weekStartsOn,
     viewConfig.offDays,
+    todayStart,
     todayDayKey,
     metrics,
   ]);
@@ -624,16 +985,25 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
   const trackWidth = `${trackRemWidth}rem`;
   // unequal weights (year months, DST-containing day/week ranges) draw
   // boundaries from weight fractions instead of the uniform gradient
-  const uniform = units.every((unit) => Math.abs(unit.weight - units[0].weight) < 1e-9);
+  const uniform = units.every((unit) => Math.abs(unit.weight - units[0]!.weight) < 1e-9);
   const totalWeight = units.reduce((sum, unit) => sum + unit.weight, 0);
   /** Cumulative start/width fractions per unit, for backdrop stripes/lines. */
   const unitFractions = useMemo(() => {
+    const fractions: Array<{
+      unit: (typeof units)[number];
+      start: number;
+      width: number;
+    }> = [];
     let acc = 0;
-    return units.map((unit) => {
-      const start = acc / totalWeight;
+    for (const unit of units) {
+      fractions.push({
+        unit,
+        start: acc / totalWeight,
+        width: unit.weight / totalWeight,
+      });
       acc += unit.weight;
-      return { unit, start, width: unit.weight / totalWeight };
-    });
+    }
+    return fractions;
   }, [units, totalWeight]);
   /** Snap a track fraction to its unit (hint preview target). */
   const resolveHintStop = useMemo(() => {
@@ -641,26 +1011,26 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
       fraction: number,
     ): { index: number; center: number; ms: number; endMs: number } | null => {
       for (let i = 0; i < unitFractions.length; i++) {
-        const { unit, start, width } = unitFractions[i];
+        const { unit, start, width } = unitFractions[i]!;
         if (fraction < start + width || i === unitFractions.length - 1) {
           return {
             index: i,
             center: start + width / 2,
             ms: unit.ms,
-            endMs: unitFractions[i + 1]?.unit.ms ?? unit.ms,
+            endMs: unitFractions[i + 1]?.unit.ms ?? rangeEndMs,
           };
         }
       }
       return null;
     };
-  }, [unitFractions]);
+  }, [unitFractions, rangeEndMs]);
 
   /** Group boundary fractions; spans are in unit-weight terms everywhere. */
   const groupBoundaries = useMemo(() => {
     const fractions: number[] = [];
     let acc = 0;
     for (let i = 0; i < groups.length - 1; i++) {
-      acc += groups[i].span;
+      acc += groups[i]!.span;
       fractions.push(acc / totalWeight);
     }
     return fractions;
@@ -680,9 +1050,10 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
   // All events (not just visible occurrences) so parent rollup progress is
   // all-time and matches a consumer's own tree rollup, independent of scroll.
   const allEvents = useGanttSelector<unknown, GanttEvent[]>((state) => state.events);
+  const { getSummaryProgress } = viewConfig;
   const subtreeProgress = useMemo(() => {
     // consumer-owned rollup math: hand each group its descendant events
-    if (viewConfig.getSummaryProgress) {
+    if (getSummaryProgress) {
       const byResource = new Map<string, GanttEvent[]>();
       for (const ev of allEvents) {
         if (!ev.resourceId) continue;
@@ -698,7 +1069,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
           const list = byResource.get(id);
           if (list) events.push(...list);
         }
-        map.set(row.resource.id, viewConfig.getSummaryProgress({ resource: row.resource, events }));
+        map.set(row.resource.id, getSummaryProgress({ resource: row.resource, events }));
       }
       return map;
     }
@@ -742,16 +1113,15 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
       );
     }
     return map;
-  }, [rows, allEvents, descendantIds, viewConfig.getSummaryProgress]);
+  }, [rows, allEvents, descendantIds, getSummaryProgress]);
 
   // Lane memory across layout passes, keyed by getLaneKey (event identity,
   // NOT the time-stamped occurrence key). It stores the TIMES alongside the
   // lane so the packer can tell the schedule the user just edited apart from
   // the ones that sat still: untouched schedules keep their lane, the edited
-  // one re-seeks. Written during the memo below on purpose: the pass is
-  // idempotent - feeding its own output back in produces the same assignment -
-  // so a StrictMode double render is a no-op.
-  const laneMemory = useRef(new Map<string, GanttLaneMemo>());
+  // one re-seeks. So the last pass is state (below): a pass runs in the render
+  // its inputs change in, from the lanes of the pass before it, and storing
+  // it renders the view once more before the commit.
   const scheduleMode = viewConfig.scheduleMode;
 
   // Per-row packed bars, hoisted so the tree and timeline rows share heights
@@ -783,262 +1153,49 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
     },
   );
 
-  const baseRowBars = useMemo(() => {
-    const map = new Map<string, TimelineRowBars>();
-    // read the lanes the previous pass settled on, write the ones this pass
-    // settles on; rebuilding (not mutating) prunes schedules that are gone
-    const previousLanes = laneMemory.current;
-    const nextLanes = new Map<string, GanttLaneMemo>();
-    const totalMin = (rangeEndMs - rangeStartMs) / 60000;
-    // one pass: occurrences grouped by resource, plus per-resource envelopes
-    // for the parent rollups (never O(rows x occurrences))
-    const byResource = new Map<string, GanttOccurrence[]>();
-    const envelopes = new Map<string, { fromMin: number; toMin: number }>();
-    for (const occ of occurrences) {
-      const rid = occ.event.resourceId;
-      if (!rid) continue;
-      const list = byResource.get(rid);
-      if (list) list.push(occ);
-      else byResource.set(rid, [occ]);
-      const fromMin = Math.max((occ.start.getTime() - rangeStartMs) / 60000, 0);
-      const toMin = Math.min((occ.end.getTime() - rangeStartMs) / 60000, totalMin);
-      const env = envelopes.get(rid);
-      if (!env) {
-        envelopes.set(rid, { fromMin, toMin });
-      } else {
-        env.fromMin = Math.min(env.fromMin, fromMin);
-        env.toMin = Math.max(env.toMin, toMin);
-      }
-    }
-    // Planned windows group by node in a pass of their own, over EVENTS: an
-    // event whose actual bar slipped clear of the range has no occurrence
-    // above, but its plan should still show where it was missed. The same
-    // pass records each node's latest actual end (all-time, like the summary
-    // rollup) for the row-baseline variance readout.
-    const baselinesByResource = new Map<
-      string,
-      Array<{ event: GanttEvent; baseline: GanttBaseline }>
-    >();
-    const latestEndByResource = new Map<string, number>();
-    if (viewConfig.baselineBars) {
-      for (const event of allEvents) {
-        if (!event.resourceId) continue;
-        const endMsActual = event.end.getTime();
-        const prev = latestEndByResource.get(event.resourceId);
-        if (prev === undefined || endMsActual > prev) {
-          latestEndByResource.set(event.resourceId, endMsActual);
-        }
-        const baseline = resolveEventBaseline(event);
-        if (!baseline) continue;
-        const startMs = baseline.start.getTime();
-        const endMs = baseline.end.getTime();
-        // half-open like the bars; the closed compare keeps a planned
-        // milestone sitting exactly on a range edge visible
-        const visible = baseline.milestone
-          ? startMs >= rangeStartMs && startMs <= rangeEndMs
-          : startMs < rangeEndMs && endMs > rangeStartMs;
-        if (!visible) continue;
-        const list = baselinesByResource.get(event.resourceId);
-        const entry = { event, baseline };
-        if (list) list.push(entry);
-        else baselinesByResource.set(event.resourceId, [entry]);
-      }
-    }
-    for (const row of rows) {
-      const mine = byResource.get(row.resource.id) ?? [];
-      const segments: GanttSegment[] = mine.map((occurrence) => ({
-        occurrence,
-        day: new Date(rangeStartMs),
-        isStart: occurrence.start.getTime() >= rangeStartMs,
-        isEnd: occurrence.end.getTime() <= rangeEndMs,
-        continuesBefore: occurrence.start.getTime() < rangeStartMs,
-        continuesAfter: occurrence.end.getTime() > rangeEndMs,
-        startMin: Math.max((occurrence.start.getTime() - rangeStartMs) / 60000, 0),
-        endMin: Math.min((occurrence.end.getTime() - rangeStartMs) / 60000, totalMin),
-      }));
-      const mode = resolveScheduleMode(row.resource, scheduleMode);
-      packTimedSegments(segments, { mode, preferredLanes: previousLanes });
-      for (const segment of segments) {
-        nextLanes.set(getLaneKey(segment.occurrence), {
-          lane: segment.column ?? 0,
-          startMs: segment.occurrence.start.getTime(),
-          endMs: segment.occurrence.end.getTime(),
-        });
-      }
-      const laneCount = segments.reduce(
-        (max, segment) => Math.max(max, (segment.column ?? 0) + 1),
-        1,
-      );
-      // The ghost rides its bar's settled lane so plan and actual read as one
-      // task; pure overlay geometry, never an input to packing or laneCount.
-      const plans = baselinesByResource.get(row.resource.id);
-      const laneByEvent = plans
-        ? new Map(segments.map((segment) => [segment.occurrence.eventId, segment.column ?? 0]))
-        : null;
-      const baselines: RowBaseline[] = plans
-        ? plans.flatMap(({ event, baseline }) => {
-            // An ORPHAN plan (its bar slipped clear of the range) cannot ride
-            // its bar's lane. Lane 0 would pin it under whatever unrelated bar
-            // sits there, silently mis-attributing the plan, so it takes the
-            // lowest lane that is FREE for its window - and when the row has
-            // no free lane, it is omitted: absence beats a false attribution.
-            // "single" keeps one shared track, so 0 is honest there.
-            let lane = laneByEvent?.get(event.id);
-            if (lane === undefined) {
-              if (mode === "single" || segments.length === 0) {
-                lane = 0;
-              } else {
-                const free = lowestFreeLane(
-                  segments,
-                  baseline.start.getTime(),
-                  baseline.end.getTime(),
-                );
-                if (free >= laneCount) return [];
-                lane = free;
-              }
-            }
-            return [
-              {
-                event,
-                baseline,
-                startMin: Math.max((baseline.start.getTime() - rangeStartMs) / 60000, 0),
-                endMin: Math.min((baseline.end.getTime() - rangeStartMs) / 60000, totalMin),
-                lane,
-                variance: getBaselineVariance(event) ?? "on-time",
-              },
-            ];
-          })
-        : [];
-      let from = Infinity;
-      let to = -Infinity;
-      for (const segment of segments) {
-        from = Math.min(from, (segment.startMin ?? 0) / totalMin);
-        to = Math.max(to, (segment.endMin ?? 0) / totalMin);
-      }
-
-      // Parent rollup from the subtree's bars: envelope clamped to the range,
-      // progress weighted by each bar's full duration
-      let summary: TimelineRowBars["summary"] = null;
-      if (row.isGroup && segments.length === 0 && viewConfig.summaryBars) {
-        let sumFrom = Infinity;
-        let sumTo = -Infinity;
-        for (const id of descendantIds.get(row.resource.id) ?? []) {
-          const env = envelopes.get(id);
-          if (!env) continue;
-          sumFrom = Math.min(sumFrom, env.fromMin / totalMin);
-          sumTo = Math.max(sumTo, env.toMin / totalMin);
-        }
-        if (sumTo > sumFrom) {
-          summary = {
-            from: sumFrom,
-            to: sumTo,
-            // all-time completion (matches a consumer's tree rollup), not the
-            // visible-range slice - task progress is independent of scroll
-            progress: subtreeProgress.get(row.resource.id) ?? null,
-          };
-        }
-      }
-
-      // The node's OWN planned window: a band behind all of its lanes.
-      // Variance reads the latest actual end - the subtree's for a group,
-      // matching the summary rollup's all-time philosophy.
-      let rowBaseline: RowLevelBaseline | null = null;
-      if (viewConfig.baselineBars) {
-        const plan = resolveEventBaseline(row.resource);
-        if (plan) {
-          const planStartMs = plan.start.getTime();
-          const planEndMs = plan.end.getTime();
-          const planVisible = plan.milestone
-            ? planStartMs >= rangeStartMs && planStartMs <= rangeEndMs
-            : planStartMs < rangeEndMs && planEndMs > rangeStartMs;
-          if (planVisible) {
-            const ids = row.isGroup
-              ? [row.resource.id, ...(descendantIds.get(row.resource.id) ?? [])]
-              : [row.resource.id];
-            let latest: number | undefined;
-            for (const id of ids) {
-              const end = latestEndByResource.get(id);
-              if (end !== undefined && (latest === undefined || end > latest)) {
-                latest = end;
-              }
-            }
-            rowBaseline = {
-              baseline: plan,
-              startMin: Math.max((planStartMs - rangeStartMs) / 60000, 0),
-              endMin: Math.min((planEndMs - rangeStartMs) / 60000, totalMin),
-              variance:
-                latest === undefined
-                  ? null
-                  : latest > planEndMs
-                    ? "late"
-                    : latest < planEndMs
-                      ? "early"
-                      : "on-time",
-            };
-          }
-        }
-      }
-
-      // The stack, then the row's own padding around it. Centering the block
-      // in the resulting height gives an equal inset top and bottom, and it
-      // is also what keeps a lone bar on the tree label's centerline when a
-      // short row is held open by minRowHeight.
-      const blockRem = laneBlockRem(laneCount, laneHeightRem, laneGapRem);
-      const heightRem = Math.max(minRowRem, blockRem + 2 * rowPaddingRem);
-      const laneOffsetRem = (heightRem - blockRem) / 2;
-
-      map.set(row.resource.id, {
-        segments,
-        laneCount,
-        baselines,
-        rowBaseline,
-        draftLane: null,
-        scheduleMode: mode,
-        heightRem,
-        laneOffsetRem,
-        bandRem: laneHeightRem + laneOffsetRem * 2,
-        extent:
-          segments.length > 0
-            ? {
-                from,
-                to,
-                color: segments[0].occurrence.event.color,
-                label:
-                  segments.length === 1
-                    ? segments[0].occurrence.event.title
-                    : settings.i18n.labels.events(segments.length),
-                startMs: Math.min(...segments.map((s) => s.occurrence.start.getTime())),
-              }
-            : summary
-              ? {
-                  from: summary.from,
-                  to: summary.to,
-                  label: row.resource.title,
-                  startMs: rangeStartMs + summary.from * (rangeEndMs - rangeStartMs),
-                }
-              : null,
-        summary,
-      });
-    }
-    laneMemory.current = nextLanes;
-    return map;
-  }, [
-    rows,
-    occurrences,
-    allEvents,
-    rangeStartMs,
-    rangeEndMs,
-    settings.i18n,
-    viewConfig.summaryBars,
-    viewConfig.baselineBars,
-    descendantIds,
-    subtreeProgress,
-    laneHeightRem,
-    rowPaddingRem,
-    laneGapRem,
-    minRowRem,
-    scheduleMode,
-  ]);
+  const layoutInputs = useMemo(
+    (): TimelineLayoutInputs => ({
+      rows,
+      occurrences,
+      allEvents,
+      rangeStartMs,
+      rangeEndMs,
+      i18n: settings.i18n,
+      summaryBars: viewConfig.summaryBars,
+      baselineBars: viewConfig.baselineBars,
+      descendantIds,
+      subtreeProgress,
+      laneHeightRem,
+      rowPaddingRem,
+      laneGapRem,
+      minRowRem,
+      scheduleMode,
+    }),
+    [
+      rows,
+      occurrences,
+      allEvents,
+      rangeStartMs,
+      rangeEndMs,
+      settings.i18n,
+      viewConfig.summaryBars,
+      viewConfig.baselineBars,
+      descendantIds,
+      subtreeProgress,
+      laneHeightRem,
+      rowPaddingRem,
+      laneGapRem,
+      minRowRem,
+      scheduleMode,
+    ],
+  );
+  const [layout, setLayout] = useState<TimelineLayout | null>(null);
+  let currentLayout = layout;
+  if (currentLayout?.inputs !== layoutInputs) {
+    currentLayout = layoutTimelineRows(layoutInputs, currentLayout?.lanes);
+    setLayout(currentLayout);
+  }
+  const baseRowBars = currentLayout.bars;
 
   // ----- split panes: width state, splitter drag/keyboard, scroll sync -----
   const treeConfig = { ...DEFAULT_TREE_PANEL, ...viewConfig.treePanel };
@@ -1055,13 +1212,8 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
    * per snapped step would hand every row a new `bars` object and defeat
    * GanttTimelineRow's memo across the entire grid, so only the drafted row's
    * entry is replaced; every other row keeps its identity and never re-renders.
-   *
-   * `laneOffsetRem` and `bandRem` are deliberately carried over UNCHANGED.
-   * Deriving them from the grown track count re-centres the row, which drags
-   * the settled bars and the tree label box with it - a 2px wobble by default
-   * and, under a consumer `metrics.minRowHeight` big enough to swallow the
-   * growth, an 11.5px jerk that snaps back on release. Growing a row must add
-   * space BELOW what is already there and move nothing.
+   * Growth goes through rowLayoutRem like the layout pass, so it adds space
+   * BELOW the settled bars and is exactly the height the commit lands on.
    */
   const rowBars = useMemo(() => {
     if (!draftLayout) return baseRowBars;
@@ -1077,14 +1229,14 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
     }
     const draftLane = lowestFreeLane(base.segments, draftLayout.startMs, draftLayout.endMs);
     const trackCount = Math.max(base.laneCount, draftLane + 1);
-    const draftBlockRem = laneBlockRem(trackCount, laneHeightRem, laneGapRem);
     next.set(draftLayout.resourceId, {
       ...base,
       draftLane,
-      heightRem: Math.max(base.heightRem, base.laneOffsetRem * 2 + draftBlockRem),
+      heightRem: rowLayoutRem(trackCount, laneHeightRem, laneGapRem, rowPaddingRem, minRowRem)
+        .heightRem,
     });
     return next;
-  }, [baseRowBars, draftLayout, laneHeightRem, laneGapRem]);
+  }, [baseRowBars, draftLayout, laneHeightRem, laneGapRem, rowPaddingRem, minRowRem]);
 
   // Dependency arrows: resolve every visible bar's anchors in track
   // coordinates (x rem from the range start, y rem from the rows-block top).
@@ -1203,8 +1355,8 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
     return Math.max(Math.min(width, ceiling), Math.min(floor, container - 1));
   };
   const clampedTreeWidth = clampContainer(configuredTreeWidth, containerWidth);
-  /** Live width while the splitter is dragging; render reads it so a
-      mid-drag re-render can't snap the pane back to stale state. */
+  /** Live width while the splitter is dragging; a layout effect puts it back
+      after a mid-drag re-render, so the pane can't snap back to stale state. */
   const liveTreeWidthRef = useRef<number | null>(null);
 
   // In-flight gestures must never outlive the view (leaked window listeners,
@@ -1214,9 +1366,10 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
   // Cancel-and-revert is the safe contract; all of this is a no-op in normal
   // flows (none of these values can change during an ordinary pointer drag).
   useGanttGestureTeardown();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Cancel gestures when row or timeline geometry changes.
   useEffect(() => {
     cancelActiveGanttGestures();
-  }, []);
+  }, [zoom, scale, rangeKey, clampedTreeWidth, rows.length]);
 
   // Leaf-row checkbox selection: uncontrolled unless selectedRows is passed
   const [internalSelected, setInternalSelected] = useState<string[]>([]);
@@ -1225,9 +1378,11 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
   // Latest-value refs so the row handlers keep ONE identity across renders -
   // the row components are memoized and must not re-render per state change
   const viewConfigRef = useRef(viewConfig);
-  viewConfigRef.current = viewConfig;
   const selectedRowsRef = useRef(selectedRows);
-  selectedRowsRef.current = selectedRows;
+  useLayoutEffect(() => {
+    viewConfigRef.current = viewConfig;
+    selectedRowsRef.current = selectedRows;
+  });
   const toggleRowSelected = useCallback((id: string, checked: boolean) => {
     const current = selectedRowsRef.current;
     const next = checked
@@ -1243,6 +1398,15 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
   const treePaneRef = useRef<HTMLDivElement | null>(null);
   const timelinePaneRef = useRef<HTMLDivElement | null>(null);
   const treeRowsRef = useRef<HTMLDivElement | null>(null);
+
+  // A re-render mid-split writes the committed width; the live one goes back
+  // before the browser paints.
+  useLayoutEffect(() => {
+    const live = liveTreeWidthRef.current;
+    if (live !== null && treePaneRef.current) {
+      treePaneRef.current.style.width = `${live}px`;
+    }
+  });
 
   // Track the body width so the tree pane can yield on narrow containers.
   // Layout effect, not effect: the first measure must flush BEFORE the first
@@ -1268,8 +1432,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
     // in RTL the tree pane sits on the right: pointer deltas invert
     const dir = getComputedStyle(splitter).direction === "rtl" ? -1 : 1;
     splitter.setAttribute("data-resizing", "");
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
+    setBodyGestureCursor("col-resize");
     // Live width goes straight to the DOM: a React state write here would
     // re-render every row and bar per pointermove. State commits on release.
     // The container clamp applies live too - the timeline must not collapse
@@ -1292,8 +1455,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
       window.removeEventListener("pointerup", finish);
       window.removeEventListener("pointercancel", finish);
       splitter.removeAttribute("data-resizing");
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
+      setBodyGestureCursor(null);
       liveTreeWidthRef.current = null;
       if (liveWidth !== startWidth) {
         setTreeWidth(liveWidth);
@@ -1306,6 +1468,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
   };
 
   // Both panes scroll vertically; whichever moves drives the other.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Rebind both scroll panes when the viewport changes.
   useEffect(() => {
     const treeViewport = getPaneViewport(treePaneRef.current);
     const timelineViewport = getPaneViewport(timelinePaneRef.current);
@@ -1381,7 +1544,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
       unlinkTimeline();
       unforward?.();
     };
-  }, []);
+  }, [scale, viewConfig.scrollbars]);
 
   // Linked row hover: mirror data-hover onto the row's twin in the other pane
   useEffect(() => {
@@ -1391,14 +1554,14 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
     const apply = (id: string | null) => {
       if (id === current) return;
       if (current) {
-        for (const el of body.querySelectorAll(`[data-gantt-row-id="${CSS.escape(current)}"]`)) {
+        body.querySelectorAll(`[data-gantt-row-id="${CSS.escape(current)}"]`).forEach((el) => {
           el.removeAttribute("data-hover");
-        }
+        });
       }
       if (id) {
-        for (const el of body.querySelectorAll(`[data-gantt-row-id="${CSS.escape(id)}"]`)) {
+        body.querySelectorAll(`[data-gantt-row-id="${CSS.escape(id)}"]`).forEach((el) => {
           el.setAttribute("data-hover", "");
-        }
+        });
       }
       current = id;
     };
@@ -1429,6 +1592,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
       ? viewConfig.initialCenter.getTime()
       : viewConfig.initialCenter;
   const manageRef = useRef({ key: "", buffered: false, userTook: false });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reset viewport management for a new range.
   useLayoutEffect(() => {
     const key = `${scale}:${anchorMs}:${viewConfig.scrollbars}`;
     if (manageRef.current.key !== key) {
@@ -1504,6 +1668,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
     initialCenter,
     viewConfig.scrollbars,
     viewConfig.infiniteScroll,
+    rangeKey,
     rangeStartMs,
     rangeEndMs,
     instance,
@@ -1566,6 +1731,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
     };
   }, []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Refresh scroll measurements after layout changes.
   useEffect(() => {
     if (!viewConfig.infiniteScroll) return;
     const viewport = getPaneViewport(timelinePaneRef.current);
@@ -1630,11 +1796,12 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
       viewport.removeEventListener("scroll", onScroll);
       viewport.removeEventListener("wheel", onWheel);
     };
-  }, [instance, viewConfig.infiniteScroll, infiniteEdgePx]);
+  }, [instance, viewConfig.infiniteScroll, scale, viewConfig.scrollbars, infiniteEdgePx]);
 
   // Report the visible-center instant so the nav title names what you are
   // looking at. Throttled to period boundaries (a coarse key) so scrolling
   // within a period never re-renders the grid.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Recompute the current period after scrolling bounds change.
   useEffect(() => {
     const viewport = getPaneViewport(timelinePaneRef.current);
     if (!viewport) return;
@@ -1677,11 +1844,12 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
       viewport.removeEventListener("scroll", schedule);
       if (raf) cancelAnimationFrame(raf);
     };
-  }, [instance, scale, timeZone]);
+  }, [instance, scale, timeZone, viewConfig.scrollbars, rangeKey]);
 
   // Re-seat the viewport on its anchored instant before paint. Runs for range
   // growth, window slides, and zoom changes; a slide moves the anchor date,
   // so pre-mark auto-centering as done for the new key.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Center once per viewport and range.
   useLayoutEffect(() => {
     // Consumer-driven (controlled) zoom changes carry no anchorZoomCenter
     // call; anchor them to the last known viewport center so the view does
@@ -1725,7 +1893,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
     return () => {
       if (raf !== null) cancelAnimationFrame(raf);
     };
-  }, [zoom, rangeStartMs, rangeEndMs]);
+  }, [rangeKey, zoom, rangeStartMs, rangeEndMs, scale, viewConfig.scrollbars, instance]);
 
   /** Keep the view centered on the same instant across a zoom step. */
   const anchorZoomCenter = () => {
@@ -1794,13 +1962,14 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
       setZoomValue(+next.toFixed(4));
     };
   });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Rebind scroll listeners when the timeline is rebuilt.
   useEffect(() => {
     const viewport = getPaneViewport(timelinePaneRef.current);
     if (!viewport) return;
     const onWheel = (e: WheelEvent) => wheelZoomRef.current?.(e);
     viewport.addEventListener("wheel", onWheel, { passive: false });
     return () => viewport.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [viewConfig.scrollbars, scale]);
 
   // Drag-to-pan from the header (intent-based: activates after 4px)
   const beginHeaderPan = (e: React.PointerEvent) => {
@@ -1848,9 +2017,11 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
   const [reorder, setReorder] = useState<TimelineReorderState | null>(null);
   const reorderEnabled = !!settings.onResourceReorder;
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
   const rowsRef = useRef(rows);
-  rowsRef.current = rows;
+  useLayoutEffect(() => {
+    settingsRef.current = settings;
+    rowsRef.current = rows;
+  });
 
   const beginRowReorder = useCallback((e: React.PointerEvent, dragRow: TimelineRow) => {
     const settings = settingsRef.current;
@@ -1924,7 +2095,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
       const parentId = below?.parentId ?? rows[rows.length - 1]?.parentId ?? null;
       let index = 0;
       for (let i = 0; i < boundary; i++) {
-        if (rows[i].parentId === parentId && rows[i].resource.id !== dragRow.resource.id) {
+        if (rows[i]!.parentId === parentId && rows[i]!.resource.id !== dragRow.resource.id) {
           index++;
         }
       }
@@ -1940,7 +2111,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
       const valid = !!proposal && (settings.canReorderResource?.(proposal) ?? true);
       const top =
         boundary < rects.length
-          ? rects[boundary].top - paneRect.top
+          ? rects[boundary]!.top - paneRect.top
           : (rects[rects.length - 1]?.bottom ?? paneRect.top) - paneRect.top;
       return { resourceId: dragRow.resource.id, top, valid, proposal };
     };
@@ -1950,7 +2121,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
       place(ev.clientY);
       let boundary = rects.length;
       for (let i = 0; i < rects.length; i++) {
-        if (ev.clientY < rects[i].top + rects[i].height / 2) {
+        if (ev.clientY < rects[i]!.top + rects[i]!.height / 2) {
           boundary = i;
           break;
         }
@@ -2008,7 +2179,9 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
   }, []);
 
   const collapsedIdsRef = useRef(collapsedIds);
-  collapsedIdsRef.current = collapsedIds;
+  useLayoutEffect(() => {
+    collapsedIdsRef.current = collapsedIds;
+  });
   // Stable identity (reads through refs) so memoized rows survive re-renders
   const onToggleRow = useCallback((row: TimelineRow) => {
     const current = collapsedIdsRef.current;
@@ -2130,7 +2303,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
             // mirror the tree row's left structure so the + lands in the same
             // column as the row toggle chevrons, and the label lines up with
             // the task titles above
-            className="text-muted-foreground hover:bg-muted/40 hover:text-foreground flex h-10 w-full shrink-0 items-center border-b ps-3 pe-3"
+            className="text-muted-foreground hover:text-foreground hover:bg-muted/40 flex h-10 w-full shrink-0 items-center border-b ps-3 pe-3"
             onClick={() =>
               settings.onCreateTask?.({
                 parentId: null,
@@ -2404,7 +2577,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
       // end-0 runs the strip (bg + top border) to the pane's right edge instead
       // of stopping short by the corner width - the vertical scrollbar is inset
       // to end above this strip, so nothing collides in the bottom-right corner.
-      className="border-t-border! bg-background end-0! z-40 h-4! rounded-none py-1"
+      className="bg-background border-t-border! end-0! z-40 h-4! rounded-none py-1"
     />
   );
 
@@ -2413,23 +2586,29 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
     "data-scale": scale,
     "aria-busy": loading || undefined,
     className: cn(
-      "flex min-h-0 flex-1 flex-col overflow-hidden",
+      "flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-[inherit]",
       viewConfig.classNames?.view,
       className,
     ),
     children: (
-      <div ref={bodyRef} className="relative flex min-h-0 flex-1">
+      <div ref={bodyRef} className="relative flex min-h-0 flex-1 rounded-b-[inherit]">
         {/* Tree pane */}
         <div
           ref={treePaneRef}
           data-slot="gantt-tree-pane"
-          className="relative h-full shrink-0"
-          style={{ width: liveTreeWidthRef.current ?? clampedTreeWidth }}
+          className={cn("relative h-full shrink-0 rounded-es-[inherit]", SCROLL_RING_CLASS)}
+          style={{ width: clampedTreeWidth }}
         >
           {customScrollbars ? (
             // keyed by scale: Base UI measures overflow once per mount, and a
             // scale switch changes content without resizing the viewport
-            <ScrollArea key={scale} className="h-full *:data-[orientation=vertical]:hidden">
+            <ScrollArea
+              key={scale}
+              className={cn(
+                "h-full rounded-[inherit] *:data-[orientation=vertical]:hidden",
+                SCROLL_RING_CLASS,
+              )}
+            >
               <ScrollAreaPrimitive.Content>{treeContent}</ScrollAreaPrimitive.Content>
               {horizontalScrollbar}
             </ScrollArea>
@@ -2457,7 +2636,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
             <div
               aria-hidden
               data-slot="gantt-tree-scrollbar-rail"
-              className="border-t-border bg-background pointer-events-none absolute inset-x-0 bottom-0 h-4 border-t"
+              className="bg-background border-t-border pointer-events-none absolute inset-x-0 bottom-0 h-4 border-t"
             />
           )}
           {/* Reorder insertion indicator, pinned to the visible pane */}
@@ -2534,7 +2713,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
         <div
           ref={timelinePaneRef}
           data-slot="gantt-timeline-pane"
-          className="relative h-full min-w-0 flex-1"
+          className={cn("relative h-full min-w-0 flex-1 rounded-ee-[inherit]", SCROLL_RING_CLASS)}
         >
           {viewConfig.zoomControl && (
             <div
@@ -2605,7 +2784,10 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
             // the thumb is measured against the visible lane, not the full pane.
             <ScrollArea
               key={scale}
-              className="h-full *:data-[orientation=vertical]:top-[65px]! *:data-[orientation=vertical]:bottom-4! *:data-[orientation=vertical]:h-auto!"
+              className={cn(
+                "h-full rounded-[inherit] *:data-[orientation=vertical]:top-[65px]! *:data-[orientation=vertical]:bottom-4! *:data-[orientation=vertical]:h-auto!",
+                SCROLL_RING_CLASS,
+              )}
             >
               {/* A FLEX column, not a percentage: the content's own
                 min-h-full would resolve against this box's auto height and
@@ -2635,7 +2817,7 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
             <div
               aria-hidden
               data-slot="gantt-timeline-scrollbar-rail"
-              className="border-t-border bg-background pointer-events-none absolute inset-x-0 bottom-0 h-4 border-t"
+              className="bg-background border-t-border pointer-events-none absolute inset-x-0 bottom-0 h-4 border-t"
             />
           )}
           {viewConfig.offscreenIndicators && (
@@ -2677,9 +2859,8 @@ function GanttView({ className, render, interval: intervalProp, ...props }: Gant
  * the sticky header (z-30) - vertical scrolling slides it beneath, never over.
  */
 function GanttNowLine({ rangeStartMs, rangeEndMs }: { rangeStartMs: number; rangeEndMs: number }) {
-  const now = useNow();
-  const ms = now.getTime();
-  if (ms < rangeStartMs || ms >= rangeEndMs) return null;
+  const ms = useNow();
+  if (ms === null || ms < rangeStartMs || ms >= rangeEndMs) return null;
   const fraction = (ms - rangeStartMs) / (rangeEndMs - rangeStartMs);
   return (
     <div
@@ -2697,9 +2878,8 @@ function GanttNowLine({ rangeStartMs, rangeEndMs }: { rangeStartMs: number; rang
  * boundary: it stays put while the line scrolls beneath the header.
  */
 function GanttNowDot({ rangeStartMs, rangeEndMs }: { rangeStartMs: number; rangeEndMs: number }) {
-  const now = useNow();
-  const ms = now.getTime();
-  if (ms < rangeStartMs || ms >= rangeEndMs) return null;
+  const ms = useNow();
+  if (ms === null || ms < rangeStartMs || ms >= rangeEndMs) return null;
   const fraction = (ms - rangeStartMs) / (rangeEndMs - rangeStartMs);
   return (
     <span
@@ -2749,14 +2929,18 @@ function GanttCustomDragLayer() {
 }
 
 /**
- * The dependency-arrow overlay: one SVG whose user unit is 1rem at the
- * track's natural width (the viewBox mirrors it), stretched to w-full so its
- * mapping tracks the bars' percentage positions when the zoomed track is
- * narrower than the pane. While a gesture is in flight the dragged event's
- * own endpoints re-derive from the proposed range and its edges go dashed -
- * the arrows point at the drop indicator's landing, never at stale data.
- * A component of its own so the per-snap drag subscription re-renders a few
- * paths instead of the whole view.
+ * The dependency-arrow overlay: an SVG whose user unit is 1rem at the track's
+ * natural width (the viewBox mirrors it), stretched to w-full so its mapping
+ * tracks the bars' percentage positions when the zoomed track is narrower
+ * than the pane. Links into one task are drawn as one bundle (shared trunk
+ * and arrowhead). A broken link, whose successor starts before its
+ * predecessor ends, leaves its bundle for a second SVG above the bars, where
+ * its back-run can no longer hide under one: dashed, destructive and marked
+ * `data-violated`. While a gesture is in flight the dragged event's own
+ * endpoints re-derive from the proposed range and their links drop to half
+ * tone - the arrows point at the drop indicator's landing, never at stale
+ * data. A component of its own so the per-snap drag subscription re-renders
+ * a few paths instead of the whole view.
  */
 const GanttDependencyLayer = memo(function GanttDependencyLayer({
   edges,
@@ -2805,66 +2989,125 @@ const GanttDependencyLayer = memo(function GanttDependencyLayer({
   // the coordinate space the resting anchors were computed in
   const liveX = (ms: number) =>
     (Math.min(Math.max((ms - rangeStartMs) / 60000, 0), totalMin) / totalMin) * trackRemWidth;
-  return (
-    <svg
-      aria-hidden
-      data-slot="gantt-dependencies"
-      // w-full, NOT the track's rem width: rows fill the pane when the
-      // zoomed track is narrower (min-w-full), and bars position as a
-      // percentage of that STRETCHED box - so the viewBox mapping must
-      // stretch with them or every arrow drifts off its bar. The
-      // non-uniform scale is neutralized on strokes below; arrowheads
-      // lengthen slightly with the fill, which tracks the bars.
-      className={cn(
-        "text-muted-foreground/70 pointer-events-none absolute start-0 top-0 w-full overflow-visible rtl:-scale-x-100",
-        viewConfig.classNames?.dependencies,
-      )}
-      style={{ height: `${totalRem}rem` }}
-      viewBox={`0 0 ${trackRemWidth} ${totalRem}`}
-      preserveAspectRatio="none"
+  const route = {
+    clearance: 0.625,
+    // the loop route hops just past the lane edge
+    laneStep: laneHeightRem / 2 + laneGapRem,
+    arrowSize: 0.375,
+  };
+  // one bundle per target, keyed by its id: shared trunk and arrowhead
+  const bundles = new Map<
+    string,
+    {
+      to: { x: number; y: number };
+      from: { x: number; y: number }[];
+      dragged: boolean;
+    }
+  >();
+  const broken: Array<{
+    key: string;
+    dragged: boolean;
+    geometry: GanttDependencyGeometry;
+  }> = [];
+  for (const edge of edges) {
+    // y never moves: a gesture stays on its own row and lane
+    const fromDragged = dragLink !== null && edge.fromId === dragLink.eventId;
+    const toDragged = dragLink !== null && edge.toId === dragLink.eventId;
+    const from = {
+      x: fromDragged ? liveX(dragLink.endMs) : edge.fromX,
+      y: edge.fromY,
+    };
+    const to = {
+      x: toDragged ? liveX(dragLink.startMs) : edge.toX,
+      y: edge.toY,
+    };
+    if (from.x > to.x) {
+      broken.push({
+        key: edge.key,
+        dragged: fromDragged || toDragged,
+        geometry: buildDependencyPath(from, to, route),
+      });
+      continue;
+    }
+    const bundle = bundles.get(edge.toId);
+    if (bundle) {
+      bundle.from.push(from);
+      bundle.dragged ||= fromDragged || toDragged;
+    } else {
+      bundles.set(edge.toId, {
+        to,
+        from: [from],
+        dragged: fromDragged || toDragged,
+      });
+    }
+  }
+  const renderLink = (
+    key: string,
+    geometry: GanttDependencyGeometry,
+    dragged: boolean,
+    violated: boolean,
+  ) => (
+    <g
+      key={key}
+      data-slot="gantt-dependency"
+      data-dragging={dragged || undefined}
+      data-violated={violated || undefined}
+      // in-flight links stay solid - they still describe a real link - and
+      // drop to a lower tone, arrowhead included, while an endpoint is
+      // provisional. The broken tone is a plain class, so any
+      // `[data-violated]` rule in classNames.dependencies outranks it.
+      className={cn(violated && "text-destructive", dragged && "opacity-50")}
     >
-      {edges.map((edge) => {
-        // y never moves: a gesture stays on its own row and lane
-        const dragged =
-          dragLink !== null && (edge.fromId === dragLink.eventId || edge.toId === dragLink.eventId);
-        const fromX =
-          dragged && edge.fromId === dragLink.eventId ? liveX(dragLink.endMs) : edge.fromX;
-        const toX = dragged && edge.toId === dragLink.eventId ? liveX(dragLink.startMs) : edge.toX;
-        const geometry = buildDependencyPath(
-          { x: fromX, y: edge.fromY },
-          { x: toX, y: edge.toY },
-          {
-            clearance: 0.625,
-            // the loop route hops just past the lane edge
-            laneStep: laneHeightRem / 2 + laneGapRem,
-            arrowSize: 0.375,
-          },
-        );
-        return (
-          <g
-            key={edge.key}
-            data-slot="gantt-dependency"
-            data-dragging={dragged || undefined}
-            // in-flight edges stay SOLID - they still describe a real link -
-            // and drop to a lower tone, arrowhead included, while the
-            // endpoint is provisional
-            className={dragged ? "opacity-50" : undefined}
-          >
-            <path
-              d={geometry.line}
-              fill="none"
-              stroke="currentColor"
-              // screen-space px via non-scaling-stroke, matching the
-              // view's 1px gridlines; a viewBox-unit width would fatten
-              // vertical runs whenever the track stretches
-              strokeWidth={1.5}
-              vectorEffect="non-scaling-stroke"
-            />
-            <path d={geometry.arrow} fill="currentColor" />
-          </g>
-        );
-      })}
-    </svg>
+      <path
+        d={geometry.line}
+        fill="none"
+        stroke="currentColor"
+        // screen-space px via non-scaling-stroke, matching the view's 1px
+        // gridlines; a viewBox-unit width would fatten vertical runs
+        // whenever the track stretches
+        strokeWidth={1.5}
+        strokeDasharray={violated ? "4 3" : undefined}
+        vectorEffect="non-scaling-stroke"
+      />
+      <path d={geometry.arrow} fill="currentColor" />
+    </g>
+  );
+  const layerProps = {
+    "aria-hidden": true,
+    "data-slot": "gantt-dependencies",
+    style: { height: `${totalRem}rem` },
+    viewBox: `0 0 ${trackRemWidth} ${totalRem}`,
+    preserveAspectRatio: "none",
+  };
+  // w-full, NOT the track's rem width: rows fill the pane when the zoomed
+  // track is narrower (min-w-full), and bars position as a percentage of that
+  // STRETCHED box - so the viewBox mapping must stretch with them or every
+  // arrow drifts off its bar. The non-uniform scale is neutralized on
+  // strokes; arrowheads lengthen slightly with the fill, which tracks the bars.
+  const layerClassName =
+    "text-muted-foreground/70 pointer-events-none absolute start-0 top-0 w-full overflow-visible rtl:-scale-x-100";
+  return (
+    <>
+      <svg {...layerProps} className={cn(layerClassName, viewConfig.classNames?.dependencies)}>
+        {[...bundles].map(([toId, bundle]) =>
+          renderLink(
+            toId,
+            buildDependencyPath(bundle.from, bundle.to, route),
+            bundle.dragged,
+            false,
+          ),
+        )}
+      </svg>
+      {broken.length > 0 && (
+        // z-20: over every bar (10 + lane) yet under the sticky header (z-30)
+        <svg
+          {...layerProps}
+          className={cn(layerClassName, "z-20", viewConfig.classNames?.dependencies)}
+        >
+          {broken.map((link) => renderLink(link.key, link.geometry, link.dragged, true))}
+        </svg>
+      )}
+    </>
   );
 });
 
@@ -2911,13 +3154,13 @@ const GanttTreeRow = memo(function GanttTreeRow({
   const alignStart = (viewConfig.rowAlign ?? DEFAULT_ROW_ALIGN) === "start";
 
   const rowNode = (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: <>
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Pointer surface; keyboard actions live on the controls.
     <div
       data-slot="gantt-row-group"
       data-gantt-row-id={row.resource.id}
       data-selected={selected || undefined}
       className={cn(
-        "group/gantt-row data-selected:data-hover:bg-primary/5 data-hover:bg-muted/40 data-selected:bg-primary/5 flex border-b",
+        "group/gantt-row data-hover:bg-muted/40 data-selected:bg-primary/5 data-selected:data-hover:bg-primary/5 flex border-b",
         dimmed && "opacity-50",
       )}
       style={{ height: `${heightRem}rem` }}
@@ -2988,7 +3231,7 @@ const GanttTreeRow = memo(function GanttTreeRow({
                     "size-5! aria-expanded:bg-transparent!",
                     row.collapsed
                       ? "text-foreground"
-                      : "text-muted-foreground hover:text-foreground! aria-expanded:text-muted-foreground!",
+                      : "text-muted-foreground aria-expanded:text-muted-foreground! hover:text-foreground!",
                   )}
                   onClick={() => onToggle(row)}
                 >
@@ -3297,7 +3540,7 @@ const GanttTimelineRow = memo(function GanttTimelineRow({
     (laneHeightRem - ghostHeightRem) / 2;
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: <>
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Pointer surface; keyboard actions live on the controls.
     <div
       data-gantt-row=""
       data-gantt-resource={row.resource.id}
@@ -3311,7 +3554,7 @@ const GanttTimelineRow = memo(function GanttTimelineRow({
       data-drop-target={dragTarget ?? undefined}
       data-selected={selected || undefined}
       className={cn(
-        "data-selected:data-hover:bg-primary/5 data-hover:bg-muted/30 data-selected:bg-primary/5 relative w-full min-w-0",
+        "data-hover:bg-muted/30 data-selected:bg-primary/5 data-selected:data-hover:bg-primary/5 relative w-full min-w-0",
         // The ring is pointer-events-none, so a cursor set on IT can never be
         // reached - the row is the element actually under the pointer, so the
         // cursor belongs here. Gated on the same flag as the ring: wherever the
@@ -3942,10 +4185,10 @@ function sameChips(a: OffscreenChip[], b: OffscreenChip[]): boolean {
     a.length === b.length &&
     a.every(
       (chip, i) =>
-        chip.id === b[i].id &&
-        chip.side === b[i].side &&
-        chip.top === b[i].top &&
-        chip.target === b[i].target,
+        chip.id === b[i]!.id &&
+        chip.side === b[i]!.side &&
+        chip.top === b[i]!.top &&
+        chip.target === b[i]!.target,
     )
   );
 }
@@ -3957,7 +4200,9 @@ function sameChips(a: OffscreenChip[], b: OffscreenChip[]): boolean {
  */
 function GanttOffscreenChips({
   paneRef,
+  occurrences,
   locale,
+  refreshKey,
 }: {
   paneRef: RefObject<HTMLDivElement | null>;
   occurrences: GanttOccurrence[];
@@ -3967,6 +4212,7 @@ function GanttOffscreenChips({
   const settings = useGanttSettings();
   const [chips, setChips] = useState<OffscreenChip[]>([]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Recalculate after occurrence or refresh changes.
   useEffect(() => {
     const pane = paneRef.current;
     const viewport = getPaneViewport(pane);
@@ -4050,7 +4296,7 @@ function GanttOffscreenChips({
         .querySelector<HTMLElement>("[data-slot=gantt-zoom]")
         ?.style.removeProperty("--gantt-zoom-shift");
     };
-  }, [paneRef]);
+  }, [paneRef, occurrences, refreshKey]);
 
   if (chips.length === 0) return null;
 

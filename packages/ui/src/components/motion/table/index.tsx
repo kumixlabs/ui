@@ -238,7 +238,10 @@ export function Table<T>({
 
   return (
     <div
-      className={cn("border-border bg-background w-full overflow-hidden border text-sm", className)}
+      className={cn(
+        "border-border bg-background isolate w-full overflow-hidden border text-sm",
+        className,
+      )}
     >
       <div ref={scrollRef} onScroll={handleScroll} className="overflow-auto" style={{ height }}>
         <table

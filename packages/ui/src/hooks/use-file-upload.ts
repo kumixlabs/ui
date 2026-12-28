@@ -59,6 +59,11 @@ export type FileUploadActions = {
   };
 };
 
+/** Lets go of the address made for a picked file; an app's own one is its own. */
+function revokePreview({ file, preview }: FileWithPreview) {
+  if (preview && file instanceof File) URL.revokeObjectURL(preview);
+}
+
 export const useFileUpload = (
   options: FileUploadOptions = {},
 ): [FileUploadState, FileUploadActions] => {
@@ -85,16 +90,34 @@ export const useFileUpload = (
 
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // The list as the last handler left it. `onFilesChange` runs next to the state
+  // change, not in its updater, which React may run twice or while rendering.
+  const filesRef = useRef(state.files);
+  const updateFiles = useCallback(
+    (files: FileWithPreview[], errors: string[] = []) => {
+      filesRef.current = files;
+      setState((prev) => ({ ...prev, files, errors }));
+      onFilesChange?.(files);
+    },
+    [onFilesChange],
+  );
+
   const validateFile = useCallback(
     (file: File | FileMetadata): string | null => {
-      if (file.size > maxSize) {
-        return `File "${file.name}" exceeds the maximum size of ${formatBytes(maxSize)}.`;
+      if (file instanceof File) {
+        if (file.size > maxSize) {
+          return `File "${file.name}" exceeds the maximum size of ${formatBytes(maxSize)}.`;
+        }
+      } else {
+        if (file.size > maxSize) {
+          return `File "${file.name}" exceeds the maximum size of ${formatBytes(maxSize)}.`;
+        }
       }
 
       if (accept !== "*") {
         const acceptedTypes = accept.split(",").map((type) => type.trim());
-        const fileType = file.type || "";
-        const fileExtension = `.${file.name.split(".").pop()}`;
+        const fileType = file instanceof File ? file.type || "" : file.type;
+        const fileExtension = `.${file instanceof File ? file.name.split(".").pop() : file.name.split(".").pop()}`;
 
         const isAccepted = acceptedTypes.some((type) => {
           if (type.startsWith(".")) {
@@ -108,7 +131,7 @@ export const useFileUpload = (
         });
 
         if (!isAccepted) {
-          return `File "${file.name}" is not an accepted file type.`;
+          return `File "${file instanceof File ? file.name : file.name}" is not an accepted file type.`;
         }
       }
 
@@ -132,28 +155,14 @@ export const useFileUpload = (
   }, []);
 
   const clearFiles = useCallback(() => {
-    setState((prev) => {
-      // Clean up object URLs
-      for (const file of prev.files) {
-        if (file.preview && file.file instanceof File && file.file.type.startsWith("image/")) {
-          URL.revokeObjectURL(file.preview);
-        }
-      }
+    filesRef.current.forEach(revokePreview);
 
-      if (inputRef.current) {
-        inputRef.current.value = "";
-      }
+    if (inputRef.current) {
+      inputRef.current.value = "";
+    }
 
-      const newState = {
-        ...prev,
-        files: [],
-        errors: [],
-      };
-
-      onFilesChange?.(newState.files);
-      return newState;
-    });
-  }, [onFilesChange]);
+    updateFiles([]);
+  }, [updateFiles]);
 
   const addFiles = useCallback(
     (newFiles: FileList | File[]) => {
@@ -165,16 +174,11 @@ export const useFileUpload = (
       // Clear existing errors when new files are uploaded
       setState((prev) => ({ ...prev, errors: [] }));
 
-      // In single file mode, clear existing files first
-      if (!multiple) {
-        clearFiles();
-      }
-
       // Check if adding these files would exceed maxFiles (only in multiple mode)
       if (
         multiple &&
         maxFiles !== Number.POSITIVE_INFINITY &&
-        state.files.length + newFilesArray.length > maxFiles
+        filesRef.current.length + newFilesArray.length > maxFiles
       ) {
         errors.push(`You can only upload a maximum of ${maxFiles} files.`);
         onError?.(errors);
@@ -187,7 +191,7 @@ export const useFileUpload = (
       for (const file of newFilesArray) {
         // Only check for duplicates if multiple files are allowed
         if (multiple) {
-          const isDuplicate = state.files.some(
+          const isDuplicate = filesRef.current.some(
             (existingFile) =>
               existingFile.file.name === file.name && existingFile.file.size === file.size,
           );
@@ -224,22 +228,19 @@ export const useFileUpload = (
       if (validFiles.length > 0) {
         // Call the onFilesAdded callback with the newly added valid files
         onFilesAdded?.(validFiles);
-
-        setState((prev) => {
-          const newFiles = !multiple ? validFiles : [...prev.files, ...validFiles];
-          onFilesChange?.(newFiles);
-          return {
-            ...prev,
-            files: newFiles,
-            errors,
-          };
-        });
+        // In single file mode the new file takes the old one's place, and only
+        // here: a refused one leaves it alone.
+        if (!multiple) filesRef.current.forEach(revokePreview);
+        updateFiles(multiple ? [...filesRef.current, ...validFiles] : validFiles, errors);
       } else if (errors.length > 0) {
-        onError?.(errors);
         setState((prev) => ({
           ...prev,
           errors,
         }));
+      }
+
+      if (errors.length > 0) {
+        onError?.(errors);
       }
 
       // Reset input value after handling files
@@ -248,15 +249,13 @@ export const useFileUpload = (
       }
     },
     [
-      state.files,
       maxFiles,
       multiple,
       maxSize,
       validateFile,
       createPreview,
       generateUniqueId,
-      clearFiles,
-      onFilesChange,
+      updateFiles,
       onFilesAdded,
       onError,
     ],
@@ -264,27 +263,12 @@ export const useFileUpload = (
 
   const removeFile = useCallback(
     (id: string) => {
-      setState((prev) => {
-        const fileToRemove = prev.files.find((file) => file.id === id);
-        if (
-          fileToRemove?.preview &&
-          fileToRemove.file instanceof File &&
-          fileToRemove.file.type.startsWith("image/")
-        ) {
-          URL.revokeObjectURL(fileToRemove.preview);
-        }
+      const fileToRemove = filesRef.current.find((file) => file.id === id);
+      if (fileToRemove) revokePreview(fileToRemove);
 
-        const newFiles = prev.files.filter((file) => file.id !== id);
-        onFilesChange?.(newFiles);
-
-        return {
-          ...prev,
-          files: newFiles,
-          errors: [],
-        };
-      });
+      updateFiles(filesRef.current.filter((file) => file.id !== id));
     },
-    [onFilesChange],
+    [updateFiles],
   );
 
   const clearErrors = useCallback(() => {
@@ -330,7 +314,7 @@ export const useFileUpload = (
       if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
         // In single file mode, only use the first file
         if (!multiple) {
-          const file = e.dataTransfer.files[0];
+          const file = e.dataTransfer.files[0]!;
           addFiles([file]);
         } else {
           addFiles(e.dataTransfer.files);
@@ -397,5 +381,5 @@ export const formatBytes = (bytes: number, decimals = 2): string => {
 
   const i = Math.floor(Math.log(bytes) / Math.log(k));
 
-  return `${Number.parseFloat((bytes / k ** i).toFixed(dm))} ${sizes[i]}`;
+  return Number.parseFloat((bytes / k ** i).toFixed(dm)) + (sizes[i] ?? "");
 };

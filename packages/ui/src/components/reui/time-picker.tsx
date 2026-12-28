@@ -1,6 +1,8 @@
 "use client";
 
 import type { ComponentProps, KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref } from "react";
+// Title: Time Picker
+// Description: Shadcn time picker with scrollable hour, minute, second and AM/PM columns, a typable input, steps, bounds and localized labels.
 import {
   createContext,
   useContext,
@@ -176,7 +178,7 @@ function normalizeTyped(text: string) {
     .normalize("NFKC")
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
     .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x6f0))
-    .replace(/[  ]/g, " ")
+    .replace(/[\u00a0\u202f]/g, " ")
     .toLowerCase();
 }
 
@@ -219,9 +221,9 @@ export function parseTimeInput(
   if (/[^\d\s:.h]/.test(source)) return null;
   const parts = source.split(/[^\d]+/).filter(Boolean);
   let fields = parts;
-  if (parts.length === 1 && parts[0].length > 2) {
+  if (parts.length === 1 && parts[0]!.length > 2) {
     /* Packed digits: 930, 0930, 93015, 093015. */
-    const digits = parts[0];
+    const digits = parts[0]!;
     if (digits.length > 6) return null;
     const hourLength = digits.length % 2 === 1 ? 1 : 2;
     fields = [digits.slice(0, hourLength)];
@@ -281,16 +283,16 @@ function timeAt(grid: TimeGrid, index: number): TimePickerTime {
   const seconds = grid.seconds.length;
   const minutes = grid.minutes.length;
   return {
-    hour: grid.hours[Math.floor(index / (minutes * seconds))],
-    minute: grid.minutes[Math.floor(index / seconds) % minutes],
-    second: grid.seconds[index % seconds],
+    hour: grid.hours[Math.floor(index / (minutes * seconds))]!,
+    minute: grid.minutes[Math.floor(index / seconds) % minutes]!,
+    second: grid.seconds[index % seconds]!,
   };
 }
 
 function lastAtOrBelow(values: number[], limit: number) {
   let found = 0;
   for (let index = 0; index < values.length; index++) {
-    if (values[index] <= limit) found = index;
+    if (values[index]! <= limit) found = index;
   }
   return found;
 }
@@ -298,9 +300,9 @@ function lastAtOrBelow(values: number[], limit: number) {
 /** The latest grid time at or before `seconds`. Always exists: 00:00:00 is on the grid. */
 function floorIndex(grid: TimeGrid, seconds: number) {
   const hour = lastAtOrBelow(grid.hours, seconds / 3600);
-  const inHour = seconds - grid.hours[hour] * 3600;
+  const inHour = seconds - grid.hours[hour]! * 3600;
   const minute = lastAtOrBelow(grid.minutes, inHour / 60);
-  const second = lastAtOrBelow(grid.seconds, inHour - grid.minutes[minute] * 60);
+  const second = lastAtOrBelow(grid.seconds, inHour - grid.minutes[minute]! * 60);
   return (hour * grid.minutes.length + minute) * grid.seconds.length + second;
 }
 
@@ -712,6 +714,7 @@ export function TimePicker({
      `form` attribute is honoured. The restore waits a task, like a native
      reset's default action, because any listener may still cancel it. */
   const hasField = !!name || required;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: The hidden field mounts when name or required changes.
   useEffect(() => {
     const root = fieldRef.current?.getRootNode();
     if (!root) return;
@@ -727,7 +730,7 @@ export function TimePicker({
       root.removeEventListener("reset", onReset, true);
       window.clearTimeout(pending);
     };
-  }, []);
+  }, [hasField]);
 
   return (
     <TimePickerContext.Provider value={context}>
@@ -1342,7 +1345,7 @@ export function TimePickerColumn({ type, label, className, ...props }: TimePicke
     }
     const move = (index: number | undefined) => {
       event.preventDefault();
-      if (index !== undefined) pick(options[index]);
+      if (index !== undefined) pick(options[index]!);
     };
     const last = enabled[enabled.length - 1];
 
@@ -1391,7 +1394,7 @@ export function TimePickerColumn({ type, label, className, ...props }: TimePicke
     if (key.length !== 1) return;
     if (type === "period") {
       const found = enabled.filter((index) => {
-        const option = options[index];
+        const option = options[index]!;
         return (
           option.value === (key === "a" ? "am" : key === "p" ? "pm" : "") ||
           normalizeTyped(option.label).startsWith(key)
@@ -1454,7 +1457,7 @@ export function TimePickerColumn({ type, label, className, ...props }: TimePicke
         className={LIST_CLASS}
       >
         {options.map((option, index) => (
-          // biome-ignore lint/a11y/useKeyWithClickEvents: <>
+          // biome-ignore lint/a11y/useKeyWithClickEvents: The parent handles arrow keys and selection.
           <div
             key={option.value}
             id={optionId(option)}
@@ -1532,19 +1535,19 @@ function highlightFor(
   if (selectedIndex !== -1) return selectedIndex;
   if (typeof current === "number") {
     const below = findLast(enabled, (index) => {
-      const value = options[index].value;
+      const value = options[index]!.value;
       return typeof value === "number" && value < current;
     });
     return below ?? enabled[0] ?? -1;
   }
-  const preferred = enabled.find((index) => options[index].value === first);
+  const preferred = enabled.find((index) => options[index]!.value === first);
   return preferred ?? enabled[0] ?? -1;
 }
 
 /* `Array.prototype.findLast` is ES2023, newer than many consumers' `lib`. */
 function findLast<T>(items: T[], test: (item: T) => boolean) {
   for (let index = items.length - 1; index >= 0; index--) {
-    if (test(items[index])) return items[index];
+    if (test(items[index]!)) return items[index];
   }
   return undefined;
 }

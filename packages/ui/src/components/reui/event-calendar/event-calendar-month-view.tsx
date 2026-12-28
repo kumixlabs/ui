@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
@@ -36,10 +37,12 @@ import {
   EventCalendarEvent,
 } from "./event-calendar-event";
 import {
+  getClockMinutes,
   getDayKey,
   getRangeKey,
   resolveOffDay,
   toZoned,
+  zonedNextDay,
   zonedStartOfDay,
 } from "./event-calendar-lib";
 import type {
@@ -48,6 +51,11 @@ import type {
   EventCalendarEventId,
   EventCalendarSegment,
 } from "./event-calendar-types";
+
+// The clock has no event to subscribe to, so the snapshot is read on every
+// render. Its server half names no day: the server marks none as today.
+const subscribeToClock = () => () => {};
+const noTodayKey = () => "";
 
 // Layout-effect on the client (measure before paint, no flash), plain effect on
 // the server (never runs there) to avoid the SSR useLayoutEffect warning.
@@ -106,6 +114,11 @@ function EventCalendarMonthView({
     },
   );
   const anchorDate = useEventCalendarSelector((state) => state.date);
+  const todayKey = useSyncExternalStore(
+    subscribeToClock,
+    () => getDayKey(new Date(), settings.timeZone),
+    noTodayKey,
+  );
 
   const { effective } = useEventCalendarViewSettings();
   const weeks = useMemo(() => {
@@ -211,8 +224,7 @@ function EventCalendarMonthView({
               {viewConfig.renderDayHeader?.({
                 day,
                 view: "month",
-                isToday:
-                  getDayKey(day, settings.timeZone) === getDayKey(new Date(), settings.timeZone),
+                isToday: getDayKey(day, settings.timeZone) === todayKey,
               }) ?? (
                 <>
                   <span className="@max-[36rem]:hidden">
@@ -257,7 +269,7 @@ function EventCalendarMonthView({
           <div
             ref={slotProbeRef}
             aria-hidden
-            className="pointer-events-none invisible absolute h-(--ec-month-bar-h,1.75rem) w-0"
+            className="pointer-events-none invisible absolute h-[var(--ec-month-bar-h,1.75rem)] w-0"
           />
         )}
       </>
@@ -301,10 +313,10 @@ function EventCalendarMonthWeek({
 }) {
   const settings = useEventCalendarSettings();
   const viewConfig = useEventCalendarViewConfig();
-  const { bars, rowStart } = useEventCalendarWeek(week[0]);
+  const { bars, rowStart } = useEventCalendarWeek(week[0]!);
   const colOffset = showWeekNumber ? 1 : 0;
   const dayMs = 86400000;
-  const rowStartMs = zonedStartOfDay(rowStart ?? week[0], settings.timeZone).getTime();
+  const rowStartMs = zonedStartOfDay(rowStart ?? week[0]!, settings.timeZone).getTime();
   // Day offsets from the TRUE row start (0-6) for each visible column, so a
   // weekends-hidden month still places bars on the right days.
   const offsets = week.map((d) =>
@@ -334,7 +346,7 @@ function EventCalendarMonthWeek({
     (_, col) =>
       new Set(
         bars
-          .filter((b) => (b.lane ?? 0) >= cap && covers(b, offsets[col]))
+          .filter((b) => (b.lane ?? 0) >= cap && covers(b, offsets[col]!))
           .map((b) => b.occurrence.key),
       ),
   );
@@ -433,7 +445,7 @@ function EventCalendarMonthWeek({
           )}
         >
           {settings.i18n.labels.week(
-            getWeek(toZoned(week[0], settings.timeZone), {
+            getWeek(toZoned(week[0]!, settings.timeZone), {
               // locale supplies firstWeekContainsDate, so a de/ISO calendar
               // numbers the year-boundary weeks its own way instead of falling
               // back to US numbering; weekStartsOn stays explicit so the number
@@ -454,10 +466,10 @@ function EventCalendarMonthWeek({
           // cells of the same row. Reserve down to the deepest covering bar
           // lane so timed events always sit below every bar in their own cell.
           reservedLanes={visibleBars.reduce(
-            (max, b) => (covers(b, offsets[col]) ? Math.max(max, (b.lane ?? 0) + 1) : max),
+            (max, b) => (covers(b, offsets[col]!) ? Math.max(max, (b.lane ?? 0) + 1) : max),
             0,
           )}
-          hiddenBarKeys={hiddenBarKeysByCol[col]}
+          hiddenBarKeys={hiddenBarKeysByCol[col]!}
           isLast={col === week.length - 1}
           autoFit={autoFit}
           contentRef={col === 0 ? contentRef : undefined}
@@ -542,7 +554,7 @@ function EventCalendarMonthWeek({
                         start: dragGhost.proposedStart,
                         end: dragGhost.proposedEnd,
                       },
-                      day: week[ghostPos.col] ?? week[0],
+                      day: week[ghostPos.col] ?? week[0]!,
                       isStart: dragGhost.isStart,
                       isEnd: dragGhost.isEnd,
                       continuesBefore: !dragGhost.isStart,
@@ -596,7 +608,7 @@ function EventCalendarMonthCell({
   const { segments, isToday, isOutside } = useEventCalendarDay(day);
 
   const dayStart = zonedStartOfDay(day, settings.timeZone);
-  const dayEnd = addDays(toZoned(dayStart, settings.timeZone), 1);
+  const dayEnd = zonedNextDay(dayStart, settings.timeZone);
   const { effective } = useEventCalendarViewSettings();
   const isOff = resolveOffDay(
     day,
@@ -680,7 +692,7 @@ function EventCalendarMonthCell({
       )
         return null;
       return {
-        min: (drag.proposedStart.getTime() - dropDayMs) / 60000,
+        min: getClockMinutes(drag.proposedStart, dayStart, settings.timeZone),
         valid: drag.valid,
         color: drag.occurrence.event.color,
       };
@@ -896,7 +908,7 @@ function EventCalendarMonthCell({
     }) ?? defaultContent;
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: pointer/gesture surface; keyboard via toolbar
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Pointer surface; keyboard actions live on the controls.
     <div
       ref={rootRef}
       role="gridcell"
@@ -921,7 +933,7 @@ function EventCalendarMonthCell({
         isOutside && !settings.showOutsideDays && "invisible",
         isOff && offClassName,
         isToday &&
-          cn("border-b-primary/40 bg-primary/3 relative border-b-2", viewConfig.todayClassName),
+          cn("bg-primary/3 border-b-primary/40 relative border-b-2", viewConfig.todayClassName),
         viewConfig.dayClassName?.(day),
         // No drop-target bg fill on move/resize - the dragged bar + not-allowed
         // cursor carry the feedback; a cell-wide color wash is too distracting.
@@ -1005,9 +1017,7 @@ function EventCalendarMoreIndicator({
   // Grabbing a chip from this list starts a drag; close the popover so it does
   // not sit over the drop target while the event is carried to another day.
   const isDragging = useEventCalendarSelector<unknown, boolean>((state) => state.drag !== null);
-  useEffect(() => {
-    if (isDragging) setOpen(false);
-  }, [isDragging]);
+  if (isDragging && open) setOpen(false);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

@@ -96,7 +96,7 @@ function defaultValueDisplay<V>(
     const values = value as string[];
     if (values.length === 0) return emptyLabel;
     if (values.length === 1) {
-      return resolveOption(values[0])?.label ?? String(values[0]);
+      return resolveOption(values[0]!)?.label ?? String(values[0]);
     }
     return labels.valueCount(values.length);
   }
@@ -139,7 +139,7 @@ function FilterPathSeparator() {
     <ChevronRightIcon
       aria-hidden="true"
       data-slot="filter-path-separator"
-      className="text-muted-foreground mx-[3px] inline-block size-3 shrink-0 self-center align-[calc(0.3635em-0.375rem)]"
+      className="text-muted-foreground mx-[3px] inline-block size-3 shrink-0 self-center align-[calc(0.3635em_-_0.375rem)]"
     />
   );
 }
@@ -234,7 +234,7 @@ export function useFilterRuleDisplay<V, O>(
     ? segments.map((segment, index) => (
         <React.Fragment
           /* Positional, because a field id is unique among its SIBLINGS only:
-"Company > Team > Company" is a legal path and its two ids collide. */
+           "Company > Team > Company" is a legal path and its two ids collide. */
           key={segment.type === "field" ? `${index}:${segment.field.id}` : `${index}:ellipsis`}
         >
           {index > 0 ? <FilterPathSeparator /> : null}
@@ -355,9 +355,13 @@ function FilterValueEditor<V, O>({
   const actions = useFilterActions<V, O>();
   const [draft, setDraft] = React.useState<V | undefined>(rule.value);
 
-  React.useEffect(() => {
+  // The draft starts from the rule's value each time the surface opens, and
+  // follows it while open: set during render, where an effect painted the old.
+  const [seed, setSeed] = React.useState({ open, value: rule.value });
+  if (seed.open !== open || seed.value !== rule.value) {
+    setSeed({ open, value: rule.value });
     if (open) setDraft(rule.value);
-  }, [open, rule.value]);
+  }
 
   const options = useFilterOptions<V, O>(field, open);
   // A LOOKUP, not a definition: every result is a module-level built-in or the
@@ -659,7 +663,7 @@ export function FilterOperatorPopover<V, O>({
              is open ended and would only push its own footer off the screen. */
           maxHeight={320}
           /* Deliberately unpinned: one selected operator in a short list, so
-lifting it would lose the catalog's declared reading order. */
+           lifting it would lose the catalog's declared reading order. */
         />
       </PopoverContent>
     </Popover>
@@ -863,7 +867,7 @@ function FilterChipImpl<V, O>({ rule, index }: FilterChipProps<V>) {
           if (!focused) focusStore.set({ id: rule.id, segment: null, autoOpen: false });
         }}
       >
-        <ButtonGroupText className="bg-background text-muted-foreground dark:bg-input/30">
+        <ButtonGroupText className="bg-background dark:bg-input/30 text-muted-foreground">
           {rule.path.join(actions.labels.pathSeparator)}
         </ButtonGroupText>
         <Button
@@ -914,6 +918,7 @@ function FilterChipImpl<V, O>({ rule, index }: FilterChipProps<V>) {
       data-rule-id={rule.id}
       tabIndex={isTabStop ? 0 : -1}
       className={cn(
+        "max-w-full",
         /* Sera is an underline style, so the boxed segments are normalised to
            its bottom-border-only look or the chip reads as a mix of both. */
         "",
@@ -929,12 +934,13 @@ function FilterChipImpl<V, O>({ rule, index }: FilterChipProps<V>) {
         /* Dropped while the path is collapsed: the ellipsis inside carries the
            same sentence as a tooltip, and the two would stack. */
         title={pathCollapsed ? undefined : pathText}
-        className="bg-background dark:bg-input/30 cursor-default gap-1.5"
+        className="bg-background dark:bg-input/30 cursor-default gap-1.5 [&>svg]:shrink-0"
       >
         {field.icon}
         {/* Zero gap INSIDE the path, so the separator's own margin is the only
-            air around a chevron; `gap-1.5` used to stack 6px a side on it. */}
-        <span className="flex items-center">{pathLabel}</span>
+            air around a chevron; `gap-1.5` used to stack 6px a side on it. A
+            long path wraps, or it would widen a phone's page. */}
+        <span className="flex flex-wrap items-center">{pathLabel}</span>
       </ButtonGroupText>
 
       <FilterOperatorPopover
@@ -944,7 +950,7 @@ function FilterChipImpl<V, O>({ rule, index }: FilterChipProps<V>) {
           <ButtonGroupText
             render={<button type="button" />}
             className={cn(
-              "bg-background hover:bg-accent dark:bg-input/30 cursor-default",
+              "hover:bg-accent bg-background dark:bg-input/30 cursor-default",
               /* The operator is connective tissue between the field and the
                  value, so it reads quieter than either - unless it is still
                  the prompt "Select condition", the one thing to act on. */
@@ -976,7 +982,7 @@ function FilterChipImpl<V, O>({ rule, index }: FilterChipProps<V>) {
                  more to say than the segment already says. */
               title={valueFullText === valueText ? undefined : valueFullText}
               className={cn(
-                "bg-background hover:bg-accent dark:bg-input/30 cursor-default",
+                "hover:bg-accent bg-background dark:bg-input/30 cursor-default",
                 valueEmpty && "text-muted-foreground",
               )}
               onPointerDown={() => focusSegment("value")}

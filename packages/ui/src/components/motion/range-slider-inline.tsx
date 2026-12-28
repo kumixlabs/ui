@@ -66,12 +66,13 @@ export function InlineSlider({
   const reduce = useReducedMotion();
   const step = options.step && options.step > 0 ? options.step : 1;
   const precision = step.toFixed(6).replace(/0+$/, "").split(".")[1]?.length ?? 0;
-  const { current, min, max, commit, trackProps, sliderProps } = useSlider({
-    ...options,
-    step: 10 ** -precision,
-    "aria-label": options["aria-label"] ?? label,
-    formatValueText: options.formatValueText ?? format,
-  });
+  const { current, min, max, commit, focusRing, focusFromPointer, trackProps, sliderProps } =
+    useSlider({
+      ...options,
+      step: 10 ** -precision,
+      "aria-label": options["aria-label"] ?? label,
+      formatValueText: options.formatValueText ?? format,
+    });
   const labelRef = useRef<HTMLSpanElement>(null);
   const readoutRef = useRef<HTMLSpanElement>(null);
   const [geometry, setGeometry] = useState({
@@ -247,9 +248,7 @@ export function InlineSlider({
         handleX.stop();
         cancelDragCommit();
         capturePointer(event.currentTarget, event.pointerId);
-        event.currentTarget
-          .querySelector<HTMLButtonElement>("[role=slider]")
-          ?.focus({ preventScroll: true });
+        focusFromPointer();
       }}
       onPointerMove={(event) => {
         const active = gesture.current;
@@ -341,7 +340,13 @@ export function InlineSlider({
             commit(next);
           }
         }}
-        className="cursor-inherit absolute inset-0 touch-none rounded-lg border-0 outline-none"
+        // Keyboard focus outlines the track, drawn inside its edge so the
+        // track's overflow clip cannot cut it off. The inherited radius keeps
+        // the outline on the track's corners when a caller changes them.
+        className={cn(
+          "cursor-inherit absolute inset-0 touch-none rounded-[inherit] border-0 outline-none",
+          focusRing && "outline-muted-foreground outline-2 -outline-offset-2 outline-solid",
+        )}
       />
     </div>
   );

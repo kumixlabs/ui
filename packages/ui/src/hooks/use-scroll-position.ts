@@ -90,10 +90,7 @@ export const useScrollPosition = ({ targetRef }: UseScrollPositionProps = {}): n
      */
     const updatePosition = () => {
       // Get scroll position based on target type
-      const scrollY =
-        target === document
-          ? window.scrollY || window.pageYOffset // Fallback for older browsers
-          : (target as HTMLElement).scrollTop;
+      const scrollY = target === document ? window.scrollY : (target as HTMLElement).scrollTop;
 
       setScrollPosition(scrollY);
     };

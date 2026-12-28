@@ -6,11 +6,13 @@ import {
   AnimatePresence,
   type HTMLMotionProps,
   motion,
+  PresenceContext,
   useReducedMotion,
   type Variants,
 } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useHydratedReducedMotion } from "../../hooks/use-hydrated";
 import { EASE_IN_OUT, EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from "../../lib/ease";
 
 export type AnimatedBadgeStatus = "neutral" | "info" | "success" | "warning" | "danger" | "loading";
@@ -118,6 +120,7 @@ export function AnimatedBadge({
   ...rest
 }: AnimatedBadgeProps) {
   const reduce = useReducedMotion();
+  const still = useHydratedReducedMotion();
   // Reduced motion skips the layout projection altogether: a zero-duration
   // layout animation still paints one transformed frame.
   const slotLayout = reduce ? false : ("position" as const);
@@ -145,7 +148,7 @@ export function AnimatedBadge({
     >
       {/* The pulse breathes through opacity alone. Scaling this layer would
           shrink it inside the pill and open a ring between fill and border. */}
-      {pulse && !reduce ? (
+      {pulse && !still ? (
         <motion.span
           aria-hidden
           className="absolute inset-0 rounded-full bg-current"
@@ -174,14 +177,18 @@ export function AnimatedBadge({
               exit={reduce ? REST_EXIT : "exit"}
               className="col-start-1 row-start-1 inline-flex items-center justify-center"
             >
-              {status === "loading" && !reduce && !icon ? (
-                <motion.span
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                  className="inline-flex"
-                >
-                  <Icon className={ICON_CLASS[size]} />
-                </motion.span>
+              {status === "loading" && !still && !icon ? (
+                // The spin is a mount animation. Clear the presence context so
+                // initial={false} above cannot freeze a badge that starts loading.
+                <PresenceContext.Provider value={null}>
+                  <motion.span
+                    animate={{ rotate: 360 }}
+                    transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                    className="inline-flex"
+                  >
+                    <Icon className={ICON_CLASS[size]} />
+                  </motion.span>
+                </PresenceContext.Provider>
               ) : (
                 (icon ?? <Icon className={ICON_CLASS[size]} />)
               )}

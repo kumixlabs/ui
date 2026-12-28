@@ -80,6 +80,11 @@ import type {
   CascaderSelectable,
 } from "./cascader-types";
 
+// `process` for the type checker only: a Vite app has no Node types, and
+// every bundler (Vite in dev and build, Next, webpack) replaces
+// process.env.NODE_ENV before a browser runs it.
+declare const process: { env: { NODE_ENV?: string } };
+
 /** Stable `filteredItems` for a level swap; a fixed identity cannot loop. */
 const EMPTY: CascaderNode<never>[] = [];
 
@@ -183,7 +188,7 @@ function shallowEqualRecords(a: object, b: object): boolean {
 function shallowEqualItemLists(a: readonly object[], b: readonly object[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i] && !shallowEqualRecords(a[i], b[i])) return false;
+    if (a[i] !== b[i] && !shallowEqualRecords(a[i]!, b[i]!)) return false;
   }
   return true;
 }
@@ -729,12 +734,14 @@ function Cascader<T>({
   inline,
   children,
 }: CascaderProps<T>) {
-  const baseIndex = React.useMemo(
-    () => buildCascaderIndex(items, getParent),
-    // `getParent` is stable by design: an inline accessor must not rebuild a
-    // 50k-node index.
-    [items, getParent],
-  );
+  // Built again for new `items` only, as it renders: `getParent` is stable by
+  // design, and an inline accessor must not rebuild a 50k-node index.
+  const [built, setBuilt] = React.useState(() => ({
+    items,
+    index: buildCascaderIndex(items, getParent),
+  }));
+  const baseIndex = built.items === items ? built.index : buildCascaderIndex(items, getParent);
+  if (built.items !== items) setBuilt({ items, index: baseIndex });
 
   const baseId = React.useId();
 
@@ -829,7 +836,7 @@ function Cascader<T>({
   const levels = React.useMemo(() => {
     if (mode === "tree") return [CASCADER_ROOT_KEY, ...expandedList];
     if (mode === "columns") return [CASCADER_ROOT_KEY, ...path];
-    return [path.length ? path[path.length - 1] : CASCADER_ROOT_KEY];
+    return [path.length ? path[path.length - 1]! : CASCADER_ROOT_KEY];
   }, [mode, path, expandedList]);
 
   // A SIBLING of the index build, never a step inside it: the build stays pure
@@ -910,24 +917,26 @@ function Cascader<T>({
   );
 
   // Remembers every selected node, so the trigger keeps a label after it
-  // leaves the loaded set (or was never in it).
-  const labelCacheRef = React.useRef(new Map<string, CascaderNode<T>>());
-
-  // Populated during render, since the trigger reads it while rendering.
-  // Idempotent and prop-derived, so a discarded render is harmless.
+  // leaves the loaded set (or was never in it). Added to as it renders, since
+  // the trigger reads it while rendering.
+  const [labelCache, setLabelCache] = React.useState(() => new Map<string, CascaderNode<T>>());
+  let seen: Map<string, CascaderNode<T>> | null = null;
   for (const selected of selectedValues) {
     const node = index.byValue.get(selected);
-    if (node) labelCacheRef.current.set(selected, node);
+    if (!node || labelCache.get(selected) === node) continue;
+    seen ??= new Map(labelCache);
+    seen.set(selected, node);
   }
+  if (seen) setLabelCache(seen);
 
   const resolveNode = React.useCallback(
     (nodeValue: string): CascaderNode<T> =>
       index.byValue.get(nodeValue) ??
-      labelCacheRef.current.get(nodeValue) ?? {
+      labelCache.get(nodeValue) ?? {
         value: nodeValue,
         label: nodeValue,
       },
-    [index],
+    [index, labelCache],
   );
 
   /* ------------------------------ derived view ----------------------------- */
@@ -1130,7 +1139,7 @@ function Cascader<T>({
    * re-sizes, so ArrowDown stops at the last WINDOWED row. A passive effect is
    * late enough: the teardown is scheduled from a layout effect.
    */
-  const [_virtualSyncs, setVirtualSyncs] = React.useState(0);
+  const [virtualSyncs, setVirtualSyncs] = React.useState(0);
 
   React.useEffect(() => {
     if (!virtualized) return;
@@ -1678,10 +1687,8 @@ function Cascader<T>({
   ]);
 
   // A popup that closes mid-flight must not drill in when the answer arrives;
-  // the loader aborts the request, this drops the intent.
-  React.useEffect(() => {
-    if (!open && !inline) setPendingNavigation(null);
-  }, [open, inline]);
+  // the loader aborts the request, this drops the intent as it renders.
+  if (!open && !inline && pendingNavigation) setPendingNavigation(null);
 
   /* ------------------------------- selection ------------------------------ */
 
@@ -2094,14 +2101,15 @@ function Cascader<T>({
   // A fresh array identity each time windowing turns on, and once more after:
   // that identity is the ONLY thing that re-runs Base UI's `listRef` sizing
   // effect. See `virtualSyncs`.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Rebuild the list after virtual rows mount.
   const comboboxItems = React.useMemo(
     () => (virtualized ? renderedItems.slice() : renderedItems),
-    [renderedItems, virtualized],
+    [renderedItems, virtualized, virtualSyncs],
   );
 
   const comboboxValue = React.useMemo(() => {
     if (multiple) return selectedValues.map(resolveNode);
-    return selectedValues.length ? resolveNode(selectedValues[0]) : null;
+    return selectedValues.length ? resolveNode(selectedValues[0]!) : null;
   }, [multiple, selectedValues, resolveNode]);
 
   return (
@@ -2237,7 +2245,7 @@ function CascaderTrigger({
     >
       {children}
       {showIcon ? (
-        <ChevronDownIcon className="text-muted-foreground pointer-events-none size-4 shrink-0" />
+        <ChevronDownIcon className={`${TRIGGER_ICON_CLASS} pointer-events-none shrink-0`} />
       ) : null}
     </ComboboxPrimitive.Trigger>
   );
@@ -2250,6 +2258,9 @@ function CascaderTrigger({
 /* The eight registry styles each state a combobox surface differently, so the
  * classes below spell every one out with `style-<name>:` variants. Nothing
  * depends on ReUI's theme CSS; `build-registry` flattens one in on install. */
+
+/** Icon size for a combobox surface: 14px in mira and sera, 16px elsewhere. */
+const TRIGGER_ICON_CLASS = "text-muted-foreground size-4";
 
 /** The same ladder, applied only to trigger children that carry no size. */
 const TRIGGER_ICON_FALLBACK_CLASS = "[&_svg:not([class*='size-'])]:size-4";
@@ -2745,17 +2756,13 @@ export interface CascaderEmptyProps extends ComboboxPrimitive.Empty.Props {
  * `Combobox.Empty` renders whenever `filteredItems.length === 0`, as true of a
  * fetching level as of an empty one, so swapping siblings would announce "No
  * results found." over every async level. Swap the CHILDREN. */
-function CascaderEmpty({
-  className,
-  children,
-  // Accepted and ignored; destructured so it is never spread onto the DOM.
-  skeletonRows,
-  ...props
-}: CascaderEmptyProps) {
+function CascaderEmpty({ className, children, ...props }: CascaderEmptyProps) {
+  // Accepted and ignored, and kept off the DOM.
+  delete props.skeletonRows;
   const { labels, retryLevel, retrySearch } = useCascaderActions();
   const { query, path, searchState } = useCascaderState();
   // The level whose emptiness is on screen; tree always shows the root.
-  const levelKey = path.length ? path[path.length - 1] : CASCADER_ROOT_KEY;
+  const levelKey = path.length ? path[path.length - 1]! : CASCADER_ROOT_KEY;
   const loadState = useCascaderLoadState(levelKey);
   const state = query.trim() ? (searchState ?? loadState) : loadState;
 
@@ -2796,10 +2803,11 @@ function CascaderEmpty({
       data-slot="cascader-empty"
       data-state={state?.error ? "error" : state?.loading ? "loading" : "empty"}
       className={cn(EMPTY_CLASS, className)}
-      // biome-ignore lint/a11y/useValidAriaValues: <>
-      aria-live={undefined}
-      // biome-ignore lint/a11y/useValidAriaValues: <>
-      aria-atomic={undefined}
+      /* The ONE place an explicit `undefined` is right: it DELETES Base UI's
+         live region, which is wanted. `CascaderStatus` is the single one, and
+         leaving this one spoke "No results found." on every level swap, which
+         renders one deliberately empty frame to reset the highlight. */
+      {...{ role: undefined, "aria-live": undefined, "aria-atomic": undefined }}
       {...props}
     >
       {body}

@@ -1,11 +1,13 @@
 "use client";
 
 import type { ReactNode, RefObject } from "react";
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 type ScrollspyProps = {
   children: ReactNode;
+  /** What scrolls: an element, or without it the page. */
   targetRef?: RefObject<HTMLElement | HTMLDivElement | Document | null | undefined>;
+  /** Called when another section comes to the top, and on every press. */
   onUpdate?: (id: string) => void;
   offset?: number;
   smooth?: boolean;
@@ -14,6 +16,17 @@ type ScrollspyProps = {
   history?: boolean;
   throttleTime?: number;
 };
+
+/** How far down the page an element starts, however far anything has scrolled. */
+function getPageTop(element: HTMLElement) {
+  let top = 0;
+  let box: Element | null = element;
+  while (box instanceof HTMLElement) {
+    top += box.offsetTop;
+    box = box.offsetParent;
+  }
+  return top;
+}
 
 export function Scrollspy({
   children,
@@ -26,183 +39,134 @@ export function Scrollspy({
   history = true,
 }: ScrollspyProps) {
   const selfRef = useRef<HTMLDivElement | null>(null);
-  const anchorElementsRef = useRef<Element[] | null>(null);
-  const prevIdTracker = useRef<string | null>(null);
+  const activeIdRef = useRef<string | null>(null);
+  const hasOpenedRef = useRef(false);
+  const addressTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  // Sets active nav, hash, prevIdTracker, and calls onUpdate
-  const setActiveSection = useCallback(
-    (sectionId: string | null, force = false) => {
-      if (!sectionId) return;
-      anchorElementsRef.current?.forEach((item) => {
-        const id = item.getAttribute(`data-${dataAttribute}-anchor`);
-        if (id === sectionId) {
-          item.setAttribute("data-active", "true");
-        } else {
-          item.removeAttribute("data-active");
-        }
-      });
-      if (onUpdate) onUpdate(sectionId);
-      if (history && (force || prevIdTracker.current !== sectionId)) {
-        window.history.replaceState({}, "", `#${sectionId}`);
-      }
-      prevIdTracker.current = sectionId;
-    },
-    [dataAttribute, history, onUpdate],
-  );
-
-  const handleScroll = useCallback(() => {
-    if (!anchorElementsRef.current || anchorElementsRef.current.length === 0) return;
-
-    let scrollElement =
-      targetRef?.current === document
-        ? document.documentElement
-        : (targetRef?.current as HTMLElement);
-
-    if (!scrollElement) return;
-
-    // If the scrollElement has a data-slot="scroll-area-viewport" inside, use that
-    const viewport = scrollElement.querySelector('[data-slot="scroll-area-viewport"]');
-    if (viewport instanceof HTMLElement) {
-      scrollElement = viewport;
-    }
-
-    const scrollTop =
-      scrollElement === document.documentElement
-        ? window.scrollY || document.documentElement.scrollTop
-        : scrollElement.scrollTop;
-
-    // Find the anchor whose section is closest to but not past the top
-    let activeIdx = 0;
-    let minDelta = Infinity;
-
-    anchorElementsRef.current.forEach((anchor, idx) => {
-      const sectionId = anchor.getAttribute(`data-${dataAttribute}-anchor`);
-      const sectionElement = document.getElementById(sectionId!);
-      if (!sectionElement) return;
-
-      let customOffset = offset;
-      const dataOffset = anchor.getAttribute(`data-${dataAttribute}-offset`);
-      if (dataOffset) customOffset = parseInt(dataOffset, 10);
-
-      const delta = Math.abs(sectionElement.offsetTop - customOffset - scrollTop);
-
-      if (sectionElement.offsetTop - customOffset <= scrollTop && delta < minDelta) {
-        minDelta = delta;
-        activeIdx = idx;
-      }
-    });
-
-    // If at bottom, force last anchor
-    const scrollHeight = (scrollElement as HTMLElement).scrollHeight;
-    const clientHeight = (scrollElement as HTMLElement).clientHeight;
-
-    if (scrollTop + clientHeight >= scrollHeight - 2) {
-      activeIdx = anchorElementsRef.current.length - 1;
-    }
-
-    // Set only one anchor active and sync the URL hash
-    const activeAnchor = anchorElementsRef.current[activeIdx];
-    const sectionId = activeAnchor?.getAttribute(`data-${dataAttribute}-anchor`) || null;
-
-    setActiveSection(sectionId);
-  }, [targetRef, dataAttribute, offset, setActiveSection]);
-
-  const scrollTo = useCallback(
-    (anchorElement: HTMLElement) => (event?: Event) => {
-      if (event) event.preventDefault();
-      const sectionId =
-        anchorElement.getAttribute(`data-${dataAttribute}-anchor`)?.replace("#", "") || null;
-      if (!sectionId) return;
-      const sectionElement = document.getElementById(sectionId);
-      if (!sectionElement) return;
-
-      let scrollToElement: HTMLElement | Window | null =
-        targetRef?.current === document ? window : (targetRef?.current as HTMLElement);
-
-      if (scrollToElement instanceof HTMLElement) {
-        const viewport = scrollToElement.querySelector('[data-slot="scroll-area-viewport"]');
-        if (viewport instanceof HTMLElement) {
-          scrollToElement = viewport;
-        }
-      }
-
-      let customOffset = offset;
-      const dataOffset = anchorElement.getAttribute(`data-${dataAttribute}-offset`);
-      if (dataOffset) {
-        customOffset = parseInt(dataOffset, 10);
-      }
-
-      const scrollTop = sectionElement.offsetTop - customOffset;
-
-      if (scrollToElement && "scrollTo" in scrollToElement) {
-        scrollToElement.scrollTo({
-          top: scrollTop,
-          left: 0,
-          behavior: smooth ? "smooth" : "auto",
-        });
-      }
-      setActiveSection(sectionId, true);
-    },
-    [dataAttribute, offset, smooth, targetRef, setActiveSection],
-  );
-
-  // Scroll to the section if the ID is present in the URL hash
-  const scrollToHashSection = useCallback(() => {
-    const hash = CSS.escape(window.location.hash.replace("#", ""));
-
-    if (hash) {
-      const targetElement = document.querySelector(
-        `[data-${dataAttribute}-anchor="${hash}"]`,
-      ) as HTMLElement;
-      if (targetElement) {
-        scrollTo(targetElement)();
-      }
-    }
-  }, [dataAttribute, scrollTo]);
+  // Read as it is called: one written inline is new on every render, and must
+  // not set the spy up again.
+  const onUpdateRef = useRef(onUpdate);
+  useEffect(() => {
+    onUpdateRef.current = onUpdate;
+  }, [onUpdate]);
 
   useEffect(() => {
-    // Query elements and store them in the ref, avoiding unnecessary re-renders
-    if (selfRef.current) {
-      anchorElementsRef.current = Array.from(
-        selfRef.current.querySelectorAll(`[data-${dataAttribute}-anchor]`),
-      );
-    }
+    const nav = selfRef.current;
+    if (!nav) return;
 
-    const currentAnchors = anchorElementsRef.current;
-    currentAnchors?.forEach((item) => {
-      item.addEventListener("click", scrollTo(item as HTMLElement));
-    });
+    const anchorName = `data-${dataAttribute}-anchor`;
+    const getAnchors = () => Array.from(nav.querySelectorAll<HTMLElement>(`[${anchorName}]`));
+    const getId = (anchor: HTMLElement) => anchor.getAttribute(anchorName)?.replace("#", "") ?? "";
 
-    const onScroll = (event: Event) => {
-      const scrollElement =
-        targetRef?.current === document ? window : (targetRef?.current as HTMLElement);
-      if (!scrollElement) return;
-
-      if (
-        scrollElement === window ||
-        (scrollElement instanceof HTMLElement && scrollElement.contains(event.target as Node))
-      ) {
-        handleScroll();
+    // The page, or the target: its viewport where that is a scroll area, and
+    // nothing until it is mounted.
+    const getScroller = () => {
+      const target = targetRef ? targetRef.current : document;
+      if (target === document) {
+        return (document.scrollingElement ?? document.documentElement) as HTMLElement;
       }
+      const box = target as HTMLElement | null | undefined;
+      return box?.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]') ?? box;
     };
 
-    // Use window listener with capture to catch scroll events from targetRef even if set later
+    // Where a scroll puts an anchor's section at the top, less the offset.
+    const getSectionTop = (anchor: HTMLElement, scroller: HTMLElement) => {
+      const section = document.getElementById(getId(anchor));
+      if (!section) return null;
+      const own = anchor.getAttribute(`data-${dataAttribute}-offset`);
+      return getPageTop(section) - getPageTop(scroller) - (own ? parseInt(own, 10) : offset);
+    };
+
+    const setActive = (active: HTMLElement, isPressed: boolean) => {
+      const id = getId(active);
+      for (const anchor of getAnchors()) {
+        if (getId(anchor) === id) anchor.setAttribute("data-active", "true");
+        else anchor.removeAttribute("data-active");
+      }
+      if (!isPressed && activeIdRef.current === id) return;
+      activeIdRef.current = id;
+      onUpdateRef.current?.(id);
+
+      if (!history) return;
+      // With the state it has: a router goes back by what it keeps there.
+      const writeAddress = () => {
+        window.history.replaceState(window.history.state, "", `#${id}`);
+      };
+      clearTimeout(addressTimeoutRef.current);
+      // A scroll writes it as it settles: Safari throws after 100 changes of
+      // the address in 30 seconds.
+      if (isPressed) writeAddress();
+      else addressTimeoutRef.current = setTimeout(writeAddress, 200);
+    };
+
+    const spy = () => {
+      const scroller = getScroller();
+      const anchors = getAnchors();
+      if (!scroller) return;
+
+      // The last section that starts at the top or above it, else the first. A
+      // pixel of slack: a scroll to a section can stop a fraction before it.
+      let active = anchors[0];
+      let activeTop = -Infinity;
+      for (const anchor of anchors) {
+        const top = getSectionTop(anchor, scroller);
+        if (top !== null && top <= scroller.scrollTop + 1 && top > activeTop) {
+          active = anchor;
+          activeTop = top;
+        }
+      }
+      // Scrolled to the end: the last, which may be too short to get to the top.
+      const end = scroller.scrollHeight - scroller.clientHeight - 2;
+      if (scroller.scrollTop > 0 && scroller.scrollTop >= end) {
+        active = anchors[anchors.length - 1];
+      }
+      if (active) setActive(active, false);
+    };
+
+    const scrollToAnchor = (anchor: HTMLElement) => {
+      const scroller = getScroller();
+      const top = scroller ? getSectionTop(anchor, scroller) : null;
+      if (!scroller || top === null) return;
+      scroller.scrollTo({ top, left: 0, behavior: smooth ? "smooth" : "auto" });
+      setActive(anchor, true);
+    };
+
+    const onClick = (event: MouseEvent) => {
+      const anchor =
+        event.target instanceof Element && event.target.closest<HTMLElement>(`[${anchorName}]`);
+      if (!anchor || !nav.contains(anchor)) return;
+      event.preventDefault();
+      scrollToAnchor(anchor);
+    };
+
+    // On the window as it captures, so a target that mounts later is heard. The
+    // page's own scroll comes from the document.
+    const onScroll = (event: Event) => {
+      const scroller = getScroller();
+      if (event.target === document || scroller?.contains(event.target as Node)) spy();
+    };
+
+    nav.addEventListener("click", onClick);
     window.addEventListener("scroll", onScroll, true);
 
-    // Check if there's a hash in the URL and scroll to the corresponding section
-    const initialTimeout = setTimeout(() => {
-      scrollToHashSection();
-      handleScroll();
+    const openTimeout = setTimeout(() => {
+      const hash = window.location.hash.replace("#", "");
+      const anchor =
+        !hasOpenedRef.current && getAnchors().find((item) => hash && getId(item) === hash);
+      // Once: later it would pull a reader back to the section they are leaving.
+      hasOpenedRef.current = true;
+      if (anchor) scrollToAnchor(anchor);
+      else spy();
     }, 100);
 
     return () => {
+      nav.removeEventListener("click", onClick);
       window.removeEventListener("scroll", onScroll, true);
-      currentAnchors?.forEach((item) => {
-        item.removeEventListener("click", scrollTo(item as HTMLElement));
-      });
-      clearTimeout(initialTimeout);
+      clearTimeout(openTimeout);
     };
-  }, [targetRef, handleScroll, dataAttribute, scrollTo, scrollToHashSection]);
+  }, [targetRef, offset, smooth, dataAttribute, history]);
+
+  useEffect(() => () => clearTimeout(addressTimeoutRef.current), []);
 
   return (
     <div data-slot="scrollspy" className={className} ref={selfRef}>

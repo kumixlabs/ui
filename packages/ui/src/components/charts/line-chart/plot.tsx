@@ -27,6 +27,7 @@ import {
 } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useHydratedReducedMotion } from "../../../hooks/use-hydrated";
 import { EASE_IN_OUT, EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from "../../../lib/ease";
 import { TextShimmer } from "../../motion/text-shimmer";
 import { XYGridLines, XYTickLabels } from "../xy/axis";
@@ -483,6 +484,7 @@ function Placeholder({
   strokeWidth: number;
   reduce: boolean;
 }) {
+  const hideHighlight = useHydratedReducedMotion();
   // A calm, slightly rising wave: reads as "a line goes here", not as data.
   const d = linePath(
     Array.from({ length: PLACEHOLDER_SAMPLES }, (_, i) => {
@@ -541,7 +543,7 @@ function Placeholder({
           animate={reduce ? { strokeOpacity: [0.22, 0.45, 0.22] } : { strokeOpacity: 0.22 }}
           transition={reduce ? { duration: 1.8, ease: EASE_IN_OUT, repeat: Infinity } : undefined}
         />
-        {reduce ? null : (
+        {hideHighlight ? null : (
           <path
             d={d}
             fill="none"

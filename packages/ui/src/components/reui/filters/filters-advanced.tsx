@@ -509,9 +509,9 @@ function useActiveColumn(
   if (focused) {
     return segment && columns.includes(segment as FilterColumn)
       ? (segment as FilterColumn)
-      : columns[0];
+      : columns[0]!;
   }
-  return noFocus && isFirstRow ? columns[0] : null;
+  return noFocus && isFirstRow ? columns[0]! : null;
 }
 
 function useFilterIssue(nodeId: string): FilterIssue | undefined {
@@ -721,12 +721,16 @@ function FilterAdvancedRowImpl<V, O>({ rule, position }: FilterAdvancedRowProps<
   }, [fieldAutoOpen, pickerOpen, locked, focusStore, rule.id]);
 
   // Re-seed on each open, so a browse that was abandoned last time does not
-  // decide where this one starts.
-  React.useEffect(() => {
-    if (!pickerOpen) return;
-    setPickerPath(rule.path.slice(0, -1));
-    setPickerQuery("");
-  }, [pickerOpen, rule.path]);
+  // decide where this one starts: as the open renders, not a frame later.
+  const seedFrom = pickerOpen ? rule.path : null;
+  const [seededFrom, setSeededFrom] = React.useState(seedFrom);
+  if (seededFrom !== seedFrom) {
+    setSeededFrom(seedFrom);
+    if (seedFrom) {
+      setPickerPath(seedFrom.slice(0, -1));
+      setPickerQuery("");
+    }
+  }
 
   /* ------------------------------- tab stop ------------------------------- */
 
@@ -1354,6 +1358,12 @@ export function FiltersAdvancedPanel<V, O>({
   const { query, ruleCount, announcement, announcementSeq } = useFilterState<V>();
   const focusStore = useFilterFocusStore();
   const rowStateStore = useFilterRowStateStore();
+  // The rules a value was committed to, a set the store replaces on a change.
+  const touched = React.useSyncExternalStore(
+    rowStateStore.subscribe,
+    rowStateStore.touched,
+    rowStateStore.touched,
+  );
   const bodyRef = React.useRef<HTMLDivElement>(null);
   const locked = isFilterLocked(actions);
 
@@ -1402,10 +1412,10 @@ export function FiltersAdvancedPanel<V, O>({
       // CUSTOM ONLY. The built-in reasons describe a row as HALF BUILT,
       // so every Add filter produced a red row on the happy path.
       if (issue.reason !== "custom") continue;
-      if (rowStateStore.has(issue.nodeId)) visible.set(issue.nodeId, issue);
+      if (touched.has(issue.nodeId)) visible.set(issue.nodeId, issue);
     }
     return visible;
-  }, [issues, rowStateStore]);
+  }, [issues, touched]);
 
   /** Says out loud that a VISIBLE error has appeared, which would
    * otherwise happen in silence. The DRAWN issues, on a RISE only. */
@@ -1459,9 +1469,10 @@ export function FiltersAdvancedPanel<V, O>({
 
   // In the passive effect, not a frame later: React removes the control in
   // the mutation phase, so a menu's restore then aims at a detached node.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Restore focus after a query or announcement update.
   React.useEffect(() => {
     restoreFocus();
-  }, [restoreFocus]);
+  }, [query, announcementSeq, restoreFocus]);
 
   /* -------------------------------- adding -------------------------------- */
 
@@ -1568,10 +1579,10 @@ export function FiltersAdvancedPanel<V, O>({
     if (event.key === forward) return focus(cells[cellIndex + 1]);
     if (event.key === backward) return focus(cells[cellIndex - 1]);
     if (event.key === "Home") {
-      return focus(event.ctrlKey ? ownCells(rows[0])[0] : cells[0]);
+      return focus(event.ctrlKey ? ownCells(rows[0]!)[0] : cells[0]);
     }
     if (event.key === "End") {
-      const scope = event.ctrlKey ? ownCells(rows[rows.length - 1]) : cells;
+      const scope = event.ctrlKey ? ownCells(rows[rows.length - 1]!) : cells;
       return focus(scope[scope.length - 1]);
     }
 
@@ -1710,7 +1721,7 @@ export function FiltersAdvancedPanel<V, O>({
           <span
             aria-hidden="true"
             /* `rounded-full` is the one radius literal safe in every
-                                                           style, square or round. */
+                 style, square or round. */
             className="bg-muted text-muted-foreground mb-1 flex size-9 items-center justify-center rounded-full [&_svg]:size-4"
           >
             <ListFilterIcon />

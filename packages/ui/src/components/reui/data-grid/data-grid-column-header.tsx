@@ -4,7 +4,7 @@
 "use no memo";
 
 import type { HTMLAttributes, ReactNode } from "react";
-import { memo, useLayoutEffect, useMemo, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import type { Column } from "@tanstack/react-table";
 import { Subscribe } from "@tanstack/react-table";
 import {
@@ -167,8 +167,13 @@ function DataGridColumnHeaderInner<TData extends object, TValue>({
     className,
   );
 
+  // The open look keys on `aria-expanded`, which every base's menu trigger
+  // sets while its menu shows. `data-[state=open]` is Radix's alone: Base UI
+  // writes `data-popup-open` and UI SDK `data-open`.
   const headerButtonClassName = cn(
-    "text-secondary-foreground/80 hover:bg-secondary hover:text-foreground data-[state=open]:bg-secondary data-[state=open]:text-foreground h-6 rounded-lg px-2 font-normal",
+    "text-secondary-foreground/80 hover:bg-secondary aria-expanded:bg-secondary hover:text-foreground aria-expanded:text-foreground h-6 rounded-lg px-2 font-normal",
+    // a dense header has no room for a ring around its buttons
+    props.tableLayout?.dense && "focus-visible:ring-inset",
     className,
   );
 
@@ -204,8 +209,9 @@ function DataGridColumnHeaderInner<TData extends object, TValue>({
     (props.tableLayout?.columnsPinnable && canPin) ||
     filter;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: <>
-  const menuItems = useMemo(() => {
+  // Built on each render: its neighbours are new arrays every time, so no
+  // memo of it ever held.
+  function buildMenuItems() {
     const items: ReactNode[] = [];
     let hasPreviousSection = false;
 
@@ -347,30 +353,8 @@ function DataGridColumnHeaderInner<TData extends object, TValue>({
     }
 
     return items;
-  }, [
-    filter,
-    canSort,
-    isSorted,
-    column,
-    props.tableLayout?.columnsPinnable,
-    props.tableLayout?.columnsMovable,
-    props.tableLayout?.columnsVisibility,
-    canPin,
-    isPinned,
-    canMoveLeft,
-    canMoveRight,
-    visibility,
-    table,
-    leftNeighbour,
-    rightNeighbour,
-    i18n.labels.sortAscending,
-    i18n.labels.moveColumnEnd,
-    i18n.labels.pinColumnStart,
-    i18n.labels.sortDescending,
-    i18n.labels.moveColumnStart,
-    i18n.labels.pinColumnEnd,
-    i18n.labels.columnsMenu,
-  ]);
+  }
+  const menuItems = buildMenuItems();
 
   if (hasControls) {
     return (
@@ -391,11 +375,16 @@ function DataGridColumnHeaderInner<TData extends object, TValue>({
           </DropdownMenuContent>
         </DropdownMenu>
         {props.tableLayout?.columnsPinnable && canPin && isPinned && (
-          <span className={cn("-me-1 flex min-w-7 shrink-999", unpinClearsResizeHandle && "pe-4")}>
+          <span
+            className={cn("-me-1 flex min-w-7 shrink-[999]", unpinClearsResizeHandle && "pe-4")}
+          >
             <Button
               size="icon-sm"
               variant="ghost"
-              className="size-7 rounded-lg"
+              className={cn(
+                "size-7 rounded-lg",
+                props.tableLayout?.dense && "focus-visible:ring-inset",
+              )}
               onClick={(event) => {
                 const scrollArea = event.currentTarget.closest<HTMLElement>(
                   '[data-slot="scroll-area-viewport"]',

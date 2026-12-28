@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComponentProps } from "react";
 import { createContext, useContext, useMemo, useState } from "react";
 import { GlobeIcon } from "lucide-react";
 import * as BasePhoneInput from "react-phone-number-input";
@@ -33,7 +34,7 @@ const PhoneInputContext = createContext<{
   scrollAreaClassName: undefined,
 });
 
-type PhoneInputProps = Omit<React.ComponentProps<"input">, "onChange" | "value" | "ref"> &
+type PhoneInputProps = Omit<ComponentProps<"input">, "onChange" | "value" | "ref"> &
   Omit<
     BasePhoneInput.Props<typeof BasePhoneInput.default>,
     "onChange" | "variant" | "popupClassName" | "scrollAreaClassName"
@@ -77,13 +78,13 @@ function PhoneInput({
   );
 }
 
-function InputComponent({ className, ...props }: React.ComponentProps<typeof Input>) {
+function InputComponent({ className, ...props }: ComponentProps<typeof Input>) {
   const { variant } = useContext(PhoneInputContext);
 
   return (
     <Input
       className={cn(
-        "ring-none! rounded-s-none outline-none! focus:z-1",
+        "rounded-s-none focus:z-1",
         variant === "sm" && "h-7",
         variant === "lg" && "h-9",
         className,
@@ -134,6 +135,7 @@ function CountrySelect({
           <Button
             variant="outline"
             size={variant}
+            aria-label="Country"
             className={cn(
               "flex gap-1 rounded-s-lg rounded-e-none border-e-0 px-2.5 py-0 leading-none hover:bg-transparent focus:z-10 data-pressed:bg-transparent",
               disabled && "opacity-50",

@@ -3,6 +3,7 @@
 import { TZDate } from "@date-fns/tz";
 import {
   addDays,
+  addMinutes,
   addMonths,
   addWeeks,
   differenceInCalendarDays,
@@ -39,24 +40,90 @@ function zonedStartOfDay(date: Date, timeZone: string): TZDate {
   return startOfDay(toZoned(date, timeZone));
 }
 
-/** Math.max/min keep Date types (the built-ins collapse them to numbers). */
-export function maxDate(a: Date, b: Date): Date {
-  return a < b ? b : a;
-}
-
-export function minDate(a: Date, b: Date): Date {
-  return a < b ? a : b;
-}
-
 /** Stable per-day key in the display time zone. */
 function getDayKey(date: Date, timeZone: string): string {
   return format(toZoned(date, timeZone), "yyyy-MM-dd");
 }
 
+/**
+ * When the day after `day` starts. A day on from a day's own start is not always
+ * it: where the clocks change at midnight, that day starts at 1:00.
+ */
+function zonedNextDay(day: Date, timeZone: string): TZDate {
+  return zonedStartOfDay(addDays(toZoned(day, timeZone), 1), timeZone);
+}
+
 /** Day length in minutes; 1380/1500 on DST transition days - never assume 1440. */
 function getDayTotalMinutes(dayStart: Date, timeZone: string): number {
-  const next = zonedStartOfDay(addDays(toZoned(dayStart, timeZone), 1), timeZone);
-  return differenceInMinutes(next, dayStart);
+  return differenceInMinutes(zonedNextDay(dayStart, timeZone), dayStart);
+}
+
+/**
+ * What the clock shows at `date`, in minutes from the midnight that opens
+ * `day`; the next midnight is 1440, however long the day really lasts. The time
+ * grid is laid out on this clock: its rows and labels are the same seven days a
+ * week, so an event placed by the minutes gone since midnight stands an hour
+ * off them on the day the clocks change.
+ */
+function getClockMinutes(date: Date, day: Date, timeZone: string): number {
+  const at = toZoned(date, timeZone);
+  const from = toZoned(day, timeZone);
+  return (
+    (Date.UTC(at.getFullYear(), at.getMonth(), at.getDate(), at.getHours(), at.getMinutes()) -
+      Date.UTC(from.getFullYear(), from.getMonth(), from.getDate())) /
+    60000
+  );
+}
+
+/**
+ * The way back: when `day`'s clock shows `minutes`. A time it shows twice (the
+ * hour a fall-back repeats) is the one on `near`'s side of the change, the
+ * first unless told otherwise; a time it never shows (the hour a spring-forward
+ * skips) comes as long after the gap as it is into it.
+ */
+function dateAtClockMinutes(
+  day: Date,
+  minutes: number,
+  timeZone: string,
+  near: Date = addDays(day, -1),
+): Date {
+  const read = (date: Date) => getClockMinutes(date, day, timeZone);
+  const from = toZoned(new Date(Math.floor(near.getTime() / 60000) * 60000), timeZone);
+  const guess = addMinutes(from, minutes - read(from));
+  // off by the change where one lies between the two
+  const shifted = addMinutes(guess, minutes - read(guess));
+  return read(shifted) === minutes || shifted > guess ? shifted : guess;
+}
+
+/**
+ * The rows from `start` to `end`: between the two times the clock shows. An
+ * event of the hour a fall-back repeats can end at or before the time it began;
+ * it takes as many as it really lasts.
+ */
+function getClockWindow(
+  start: Date,
+  end: Date,
+  day: Date,
+  timeZone: string,
+): [from: number, to: number] {
+  const from = getClockMinutes(start, day, timeZone);
+  const to = getClockMinutes(end, day, timeZone);
+  return [from, to > from ? to : from + differenceInMinutes(end, start)];
+}
+
+/**
+ * The slot between two of `day`'s clock times. Both ends of one in the hour a
+ * spring-forward skips come after the gap, where it keeps its length.
+ */
+function getClockSlot(
+  day: Date,
+  from: number,
+  to: number,
+  timeZone: string,
+): { start: Date; end: Date } {
+  const start = dateAtClockMinutes(day, from, timeZone);
+  const end = dateAtClockMinutes(day, to, timeZone);
+  return { start, end: end > start ? end : addMinutes(start, to - from) };
 }
 
 function snapMinutes(minutes: number, snap: number): number {
@@ -79,18 +146,17 @@ interface ViewDateRanges {
 function getViewDateRange(view: CalendarView, date: Date, opts: ViewRangeOptions): ViewDateRanges {
   const { timeZone, weekStartsOn, dayCount, agendaDayCount, fixedWeeks } = opts;
   const zoned = toZoned(date, timeZone);
+  // a day that starts at 1:00 (see zonedNextDay) would end the range at 1:00
+  // too, an hour into a day the view does not show
+  const daysOn = (day: Date, count: number) => startOfDay(addDays(day, count));
 
   if (view === "month") {
     const activeStart = startOfMonth(zoned);
     const activeEnd = startOfMonth(addMonths(zoned, 1));
     const visibleStart = startOfWeek(activeStart, { weekStartsOn });
-    let visibleEnd: Date;
-    if (fixedWeeks) {
-      visibleEnd = addDays(visibleStart, 42);
-    } else {
-      visibleEnd = startOfWeek(addDays(activeEnd, -1), { weekStartsOn });
-      visibleEnd = addWeeks(visibleEnd, 1);
-    }
+    const visibleEnd = fixedWeeks
+      ? daysOn(visibleStart, 42)
+      : daysOn(startOfWeek(addDays(activeEnd, -1), { weekStartsOn }), 7);
     return {
       activeRange: { start: activeStart, end: activeEnd },
       visibleRange: { start: visibleStart, end: visibleEnd },
@@ -99,25 +165,25 @@ function getViewDateRange(view: CalendarView, date: Date, opts: ViewRangeOptions
 
   if (view === "week") {
     const start = startOfWeek(zoned, { weekStartsOn });
-    const range = { start, end: addWeeks(start, 1) };
+    const range = { start, end: daysOn(start, 7) };
     return { activeRange: range, visibleRange: range };
   }
 
   if (view === "day" || view === "resource") {
     const start = startOfDay(zoned);
-    const range = { start, end: addDays(start, 1) };
+    const range = { start, end: daysOn(start, 1) };
     return { activeRange: range, visibleRange: range };
   }
 
   if (view === "days") {
     const start = startOfDay(zoned);
-    const range = { start, end: addDays(start, Math.max(1, dayCount)) };
+    const range = { start, end: daysOn(start, Math.max(1, dayCount)) };
     return { activeRange: range, visibleRange: range };
   }
 
   // agenda
   const start = startOfDay(zoned);
-  const range = { start, end: addDays(start, Math.max(1, agendaDayCount)) };
+  const range = { start, end: daysOn(start, Math.max(1, agendaDayCount)) };
   return { activeRange: range, visibleRange: range };
 }
 
@@ -185,7 +251,7 @@ function segmentOccurrence<TData>(
   let cursor = zonedStartOfDay(clampStart, timeZone);
 
   while (cursor < clampEnd || (isZeroLength && segments.length === 0)) {
-    const next = zonedStartOfDay(addDays(toZoned(cursor, timeZone), 1), timeZone);
+    const next = zonedNextDay(cursor, timeZone);
     const segStart = maxDate(clampStart, cursor);
     const segEnd = minDate(clampEnd, next);
 
@@ -193,6 +259,9 @@ function segmentOccurrence<TData>(
     if (!emptySeg || isZeroLength) {
       const isStart = segStart.getTime() === occStart.getTime();
       const isEnd = segEnd.getTime() === occEnd.getTime();
+      const rows = occurrence.allDay
+        ? undefined
+        : getClockWindow(segStart, segEnd, cursor, timeZone);
       segments.push({
         occurrence,
         day: cursor,
@@ -200,10 +269,8 @@ function segmentOccurrence<TData>(
         isEnd,
         continuesBefore: !isStart,
         continuesAfter: !isEnd,
-        startMin: occurrence.allDay ? undefined : differenceInMinutes(segStart, cursor),
-        endMin: occurrence.allDay
-          ? undefined
-          : Math.max(differenceInMinutes(segEnd, cursor), differenceInMinutes(segStart, cursor)),
+        startMin: rows?.[0],
+        endMin: rows && Math.min(rows[1], 1440),
       });
     }
     if (isZeroLength) break;
@@ -383,7 +450,7 @@ function packWeekRowLanes<TData>(
     let lane = 0;
     for (;;) {
       lanes[lane] ??= new Array(7).fill(false);
-      const row = lanes[lane];
+      const row = lanes[lane]!;
       let free = true;
       for (let c = bar.colStart; c < bar.colStart + bar.colSpan; c++) {
         if (row[c]) {
@@ -395,7 +462,7 @@ function packWeekRowLanes<TData>(
       lane++;
     }
     for (let c = bar.colStart; c < bar.colStart + bar.colSpan; c++) {
-      lanes[lane][c] = true;
+      lanes[lane]![c] = true;
     }
     bar.lane = lane;
   }
@@ -611,9 +678,13 @@ export type {
 };
 export {
   buildEventIndex,
+  dateAtClockMinutes,
   defaultEventOrder,
   eventsOverlap,
   flattenResources,
+  getClockMinutes,
+  getClockSlot,
+  getClockWindow,
   getDayKey,
   getDayTotalMinutes,
   getRangeKey,
@@ -629,5 +700,13 @@ export {
   spansMultipleDays,
   stepDate,
   toZoned,
+  zonedNextDay,
   zonedStartOfDay,
 };
+export function maxDate(a: Date, b: Date): Date {
+  return a < b ? b : a;
+}
+
+export function minDate(a: Date, b: Date): Date {
+  return a < b ? a : b;
+}

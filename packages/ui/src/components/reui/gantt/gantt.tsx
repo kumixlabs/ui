@@ -55,6 +55,11 @@ import type {
   GanttUpdateResult,
 } from "./gantt-types";
 
+// `process` for the type checker only: a Vite app has no Node types, and
+// every bundler (Vite in dev and build, Next, webpack) replaces
+// process.env.NODE_ENV before a browser runs it.
+declare const process: { env: { NODE_ENV?: string } };
+
 const DEFAULT_INTERACTIONS: GanttInteractions = {
   drag: true,
   resize: true,
@@ -83,9 +88,29 @@ function resolveScheduleMode(
 
 const EMPTY_SELECTION: GanttSelection = { eventKeys: [], slot: null };
 
+// The anchor and range of a pending chart (datePending): no view renders
+// them, and they are not a clock read.
+const PENDING_DATE = new Date(0);
+const PENDING_RANGE = { start: PENDING_DATE, end: PENDING_DATE };
+
+// The clock has no event to subscribe to, so these snapshots are read on every
+// render. Their server half reads no clock: the server, and the hydration
+// render after it, renders the same markup whenever it runs.
+const subscribeToClock = () => () => {};
+const onClient = () => true;
+const onServer = () => false;
+
 interface GanttCallbacks<TData = unknown> {
   onEventClick?: (occurrence: GanttOccurrence<TData>, e: React.MouseEvent) => void;
   onEventDoubleClick?: (occurrence: GanttOccurrence<TData>, e: React.MouseEvent) => void;
+  /**
+   * Commit gate for every timing change: false rejects, an object adjusts. A
+   * drag or resize calls it once per committed gesture, on release, however
+   * many dates the pointer crossed: never during the drag (that is
+   * canDropEvent), and not at all for Esc, a window blur, a drop back on the
+   * start, an overlap "reject" or a failed enforceCanDrop. `updateEvent`
+   * calls it once per timing patch, as source "api".
+   */
   onEventUpdate?: (update: GanttProposedUpdate<TData>) => GanttUpdateResult;
   canDropEvent?: (update: GanttProposedUpdate<TData>) => boolean;
   onSlotClick?: (slot: GanttSlotInfo, e: React.MouseEvent) => void;
@@ -113,7 +138,8 @@ interface GanttCallbacks<TData = unknown> {
    * reject; apply the move by adopting proposal.resources into your
    * `resources` state (controlled - the calendar never self-mutates).
    */
-  onResourceReorder?: (proposal: GanttResourceReorder) => undefined | false;
+  // biome-ignore lint/suspicious/noConfusingVoidType: Callbacks can return void to accept the change.
+  onResourceReorder?: (proposal: GanttResourceReorder) => void | false;
   /** Live validity predicate while a resource row is being dragged. */
   canReorderResource?: (proposal: GanttResourceReorder) => boolean;
   /**
@@ -234,12 +260,16 @@ interface GanttApi<TData = unknown> {
   toZoned(date: Date): Date;
 }
 
+/** The dates a commit wrote, after any onEventUpdate adjustment. */
+type GanttCommittedTiming = { start: Date; end: Date; allDay: boolean };
+
 /** Cross-file plumbing for sibling view/interaction modules; not public API. */
 interface GanttInternals<TData = unknown> {
   getIndex(): GanttIndex<TData>;
   setDrag(drag: GanttDragState<TData> | null): void;
   setSlotDraft(draft: GanttSlotDraft | null): void;
-  applyProposedUpdate(update: GanttProposedUpdate<TData>): boolean;
+  /** What it committed, so the drop is announced as stored; null = rejected. */
+  applyProposedUpdate(update: GanttProposedUpdate<TData>): GanttCommittedTiming | null;
   getSettingsVersion(): number;
   /**
    * Grow visibleRange by whole periods for infinite scrolling; resets on
@@ -263,22 +293,25 @@ interface GanttInstance<TData = unknown> {
   internals: GanttInternals<TData>;
 }
 
+/** The state pairs: resolveSettings keeps them out of the settings. */
+const STATE_OPTION_KEYS = [
+  "events",
+  "defaultEvents",
+  "scale",
+  "defaultScale",
+  "date",
+  "defaultDate",
+  "selection",
+  "defaultSelection",
+  "interactions",
+  "defaultInteractions",
+  "loading",
+] as const;
+
 function resolveSettings<TData>(options: UseGanttStateOptions<TData>): GanttSettings<TData> {
-  const {
-    // strip state pairs; the rest flows into settings
-    events: _e,
-    defaultEvents: _de,
-    scale: _v,
-    defaultScale: _dv,
-    date: _d,
-    defaultDate: _dd,
-    selection: _s,
-    defaultSelection: _ds,
-    interactions: _i,
-    defaultInteractions: _di,
-    loading: _l,
-    ...rest
-  } = options;
+  // strip state pairs; the rest flows into settings
+  const rest = { ...options };
+  for (const key of STATE_OPTION_KEYS) delete rest[key];
   const getEventPriority =
     options.getEventPriority ?? ((event: GanttEvent<TData>) => event.priority ?? 0);
   return {
@@ -313,21 +346,32 @@ function warnOnce(key: string, message: string) {
 
 interface GanttStore<TData> {
   instance: GanttInstance<TData>;
-  setOptions(next: UseGanttStateOptions<TData>): boolean;
-  notify(): void;
+  setOptions(next: UseGanttStateOptions<TData>): void;
+  /** Starts zoned dates once the clock may be read, opening on today when no
+   * date is set. */
+  openOnClient(): void;
+  /** Notifies the subscribers of what setOptions and openOnClient changed. */
+  flush(): void;
   emitRangeIfChanged(): void;
 }
 
-function createGanttStore<TData>(initial: UseGanttStateOptions<TData>): GanttStore<TData> {
+function createGanttStore<TData>(
+  initial: UseGanttStateOptions<TData>,
+  isClient: boolean,
+): GanttStore<TData> {
   let options = initial;
   let settings = resolveSettings(initial);
   let settingsVersion = 0;
+  // setOptions and openOnClient run during render; flush notifies after commit.
+  let notifyPending = false;
 
   const listeners = new Set<() => void>();
 
   const internal = {
     scale: initial.defaultScale ?? "day",
-    date: initial.defaultDate ?? new Date(),
+    // null on the server: it has no today to open on (openOnClient).
+    date: initial.defaultDate ?? (isClient ? new Date() : null),
+    client: isClient,
     events: initial.defaultEvents ?? [],
     selection: initial.defaultSelection ?? EMPTY_SELECTION,
     interactions: { ...DEFAULT_INTERACTIONS, ...initial.defaultInteractions },
@@ -355,23 +399,29 @@ function createGanttStore<TData>(initial: UseGanttStateOptions<TData>): GanttSto
   };
 
   const notify = () => {
-    for (const listener of listeners) listener();
+    listeners.forEach((listener) => {
+      listener();
+    });
     emitRangeIfChanged();
   };
 
   const getState = (): GanttState<TData> => {
     if (snapshot) return snapshot;
     const scale = options.scale ?? internal.scale;
-    const date = options.date ?? internal.date;
+    const known = options.date ?? internal.date;
+    const datePending = !internal.client;
+    const date = known ?? PENDING_DATE;
     const rangeOpts = {
       timeZone: settings.timeZone,
       weekStartsOn: settings.weekStartsOn,
     };
-    const { visibleRange: baseRange, activeRange } = getGanttDateRange(scale, date, rangeOpts);
+    const { visibleRange: baseRange, activeRange } = datePending
+      ? { visibleRange: PENDING_RANGE, activeRange: PENDING_RANGE }
+      : getGanttDateRange(scale, date, rangeOpts);
     // Infinite scroll: widen by whole periods; the anchor period stays put
     const { before, after } = internal.rangeWindow;
     let visibleRange = baseRange;
-    if (before > 0 || after > 0) {
+    if (!datePending && (before > 0 || after > 0)) {
       let earlier = date;
       for (let i = 0; i < before; i++) {
         earlier = stepGanttDate(scale, earlier, -1, rangeOpts);
@@ -388,6 +438,7 @@ function createGanttStore<TData>(initial: UseGanttStateOptions<TData>): GanttSto
     snapshot = {
       scale,
       date,
+      datePending,
       visibleRange,
       activeRange,
       events: options.events ?? internal.events,
@@ -406,6 +457,7 @@ function createGanttStore<TData>(initial: UseGanttStateOptions<TData>): GanttSto
   const emitRangeIfChanged = () => {
     if (!settings.onRangeChange) return;
     const state = getState();
+    if (state.datePending) return;
     const key = `${state.scale}:${getRangeKey(state.visibleRange)}:${settings.timeZone}`;
     if (key === lastEmittedRangeKey) return;
     lastEmittedRangeKey = key;
@@ -443,8 +495,9 @@ function createGanttStore<TData>(initial: UseGanttStateOptions<TData>): GanttSto
       invalidate();
     }
     if (!controlled) {
-      // biome-ignore lint/suspicious/noExplicitAny: <>
-      (internal as any)[key] = value;
+      // The signature ties value to key; TypeScript cannot follow a generic key.
+      const fields: Record<ControlledKey, unknown> = internal;
+      fields[key] = value;
       invalidate();
     }
     const callbacks: Record<ControlledKey, ((v: never) => void) | undefined> = {
@@ -464,10 +517,10 @@ function createGanttStore<TData>(initial: UseGanttStateOptions<TData>): GanttSto
     // setField pass would read stale controlled options.events and emit an
     // array without the timing change
     extra?: Partial<GanttEvent<TData>>,
-  ): boolean => {
+  ): GanttCommittedTiming | null => {
     const result = settings.onEventUpdate?.(update);
-    if (result === false) return false;
-    const adjusted: Partial<GanttEvent<TData>> =
+    if (result === false) return null;
+    const timing: GanttCommittedTiming =
       result && typeof result === "object"
         ? {
             start: result.start ?? update.start,
@@ -475,6 +528,7 @@ function createGanttStore<TData>(initial: UseGanttStateOptions<TData>): GanttSto
             allDay: result.allDay ?? update.allDay,
           }
         : { start: update.start, end: update.end, allDay: update.allDay };
+    const adjusted: Partial<GanttEvent<TData>> = { ...timing };
     if (update.resourceId !== undefined) adjusted.resourceId = update.resourceId;
     const merged = extra ? { ...extra, ...adjusted } : adjusted;
     const events = getState().events;
@@ -482,7 +536,7 @@ function createGanttStore<TData>(initial: UseGanttStateOptions<TData>): GanttSto
       event.id === update.event.id ? { ...event, ...merged } : event,
     );
     setField("events", next);
-    return true;
+    return timing;
   };
 
   const getIndex = (): GanttIndex<TData> => {
@@ -782,10 +836,23 @@ function createGanttStore<TData>(initial: UseGanttStateOptions<TData>): GanttSto
         settingsVersion++;
         changed = true;
       }
-      if (changed) invalidate();
-      return changed;
+      if (changed) {
+        invalidate();
+        notifyPending = true;
+      }
     },
-    notify,
+    openOnClient() {
+      if (internal.client) return;
+      internal.client = true;
+      internal.date ??= new Date();
+      invalidate();
+      notifyPending = true;
+    },
+    flush() {
+      if (!notifyPending) return;
+      notifyPending = false;
+      notify();
+    },
     emitRangeIfChanged,
   };
 }
@@ -798,26 +865,26 @@ function createGanttStore<TData>(initial: UseGanttStateOptions<TData>): GanttSto
 function useGanttState<TData = unknown>(
   options: UseGanttStateOptions<TData> = {},
 ): GanttInstance<TData> {
-  const [store] = useState(() => createGanttStore<TData>(options));
-  const changed = store.setOptions(options);
-  const changedRef = useRef(false);
-  if (changed) changedRef.current = true;
+  // The server, and the hydration render after it, compute no zoned date (a
+  // TZDate's constructor reads the clock): datePending. The first render that
+  // may read it opens on the date, defaultDate or today.
+  const isClient = useSyncExternalStore(subscribeToClock, onClient, onServer);
+  const [store] = useState(() => createGanttStore<TData>(options, isClient));
+  store.setOptions(options);
+  if (isClient) store.openOnClient();
   useLayoutEffect(() => {
-    if (changedRef.current) {
-      changedRef.current = false;
-      store.notify();
-    }
+    store.flush();
   });
   useEffect(() => {
+    // once (the store never changes): onRangeChange fires for the initial range
     store.emitRangeIfChanged();
-    // mount-only: onRangeChange fires once for the initial range
-  }, [store.emitRangeIfChanged]);
+  }, [store]);
   return store.instance;
 }
 
-const GanttContext =
-  // biome-ignore lint/suspicious/noExplicitAny: <>
-  createContext<GanttInstance<any> | null>(null);
+// A context has no type parameter: Gantt stores its instance as unknown data
+// and useGantt<TData> hands it back typed.
+const GanttContext = createContext<GanttInstance<unknown> | null>(null);
 
 /** The stable calendar instance; throws outside <Gantt>. */
 function useGantt<TData = unknown>(): GanttInstance<TData> {
@@ -845,11 +912,9 @@ function useGanttSelector<TData = unknown, TSelected = unknown>(
   }
   const isEqual = options?.isEqual ?? Object.is;
   const lastRef = useRef<{ value: TSelected } | null>(null);
-  const selectorRef = useRef(selector);
-  selectorRef.current = selector;
 
   const getSnapshot = () => {
-    const next = selectorRef.current(instance.getState() as GanttState<TData>);
+    const next = selector(instance.getState() as GanttState<TData>);
     if (lastRef.current && isEqual(lastRef.current.value, next)) {
       return lastRef.current.value;
     }
@@ -871,7 +936,7 @@ function useGanttScale(): {
 
 function useGanttNavigation(): {
   date: Date;
-  /** i18n.functions.formatTitle output for the current view. */
+  /** i18n.functions.formatTitle output for the current view; empty while the date is pending. */
   title: string;
   visibleRange: GanttDateRange;
   activeRange: GanttDateRange;
@@ -887,6 +952,7 @@ function useGanttNavigation(): {
   const slice = useGanttSelector(
     (state) => ({
       date: state.date,
+      datePending: state.datePending,
       scale: state.scale,
       visibleRange: state.visibleRange,
       activeRange: state.activeRange,
@@ -895,18 +961,24 @@ function useGanttNavigation(): {
     {
       isEqual: (a, b) =>
         a.date.getTime() === b.date.getTime() &&
+        a.datePending === b.datePending &&
         a.scale === b.scale &&
         a.viewportCenter?.getTime() === b.viewportCenter?.getTime() &&
         getRangeKey(a.visibleRange) === getRangeKey(b.visibleRange),
     },
   );
   useGanttSettingsVersion(instance);
-  // Read in a selector, which runs on every render: compiled, a render-body
+  // Read in a snapshot, which runs on every render: compiled, a render-body
   // clock read is cached and Today keeps its mount-time answer.
-  const isToday = useGanttSelector((state) => {
-    const now = new Date();
-    return now >= state.activeRange.start && now < state.activeRange.end;
-  });
+  const isToday = useSyncExternalStore(
+    instance.subscribe,
+    () => {
+      const { activeRange } = instance.getState();
+      const now = new Date();
+      return now >= activeRange.start && now < activeRange.end;
+    },
+    onServer,
+  );
   // The title names what you are LOOKING at: the visible-center period when
   // the view reports one, otherwise the anchor period.
   const titleDate = slice.viewportCenter ?? slice.date;
@@ -918,12 +990,14 @@ function useGanttNavigation(): {
     : slice.activeRange;
   return {
     date: slice.date,
-    title: settings.i18n.functions.formatTitle(slice.scale, {
-      date: toZoned(titleDate, settings.timeZone),
-      activeRange: titleActive,
-      visibleRange: slice.visibleRange,
-      locale: settings.locale,
-    }),
+    title: slice.datePending
+      ? ""
+      : settings.i18n.functions.formatTitle(slice.scale, {
+          date: toZoned(titleDate, settings.timeZone),
+          activeRange: titleActive,
+          visibleRange: slice.visibleRange,
+          locale: settings.locale,
+        }),
     visibleRange: slice.visibleRange,
     activeRange: slice.activeRange,
     next: instance.api.next,
@@ -1007,8 +1081,8 @@ function useGanttNodeSchedules<TData = unknown>(nodeId: string): GanttNodeSchedu
   const conflicts: Array<[GanttOccurrence<TData>, GanttOccurrence<TData>]> = [];
   for (let i = 0; i < schedules.length; i++) {
     for (let j = i + 1; j < schedules.length; j++) {
-      if (eventsOverlap(schedules[i], schedules[j])) {
-        conflicts.push([schedules[i], schedules[j]]);
+      if (eventsOverlap(schedules[i]!, schedules[j]!)) {
+        conflicts.push([schedules[i]!, schedules[j]!]);
       }
     }
   }
@@ -1477,11 +1551,7 @@ const DEFAULT_VIEW_CONFIG: GanttViewConfig = {
   rowAlign: "start",
 };
 
-const GanttViewConfigContext =
-  createContext<
-    // biome-ignore lint/suspicious/noExplicitAny: <>
-    GanttViewConfig<any>
-  >(DEFAULT_VIEW_CONFIG);
+const GanttViewConfigContext = createContext<GanttViewConfig<unknown>>(DEFAULT_VIEW_CONFIG);
 
 /** Root-level display props + render overrides, for view components. */
 function useGanttViewConfig<TData = unknown>(): GanttViewConfig<TData> {
@@ -1648,16 +1718,15 @@ function Gantt<TData = unknown>({
   // Stable context identity: splitOptions builds a fresh object per render,
   // and every row subscribes to this context - hand out the previous object
   // unless a config value actually changed.
-  const viewConfigRef = useRef(viewConfig);
+  const [stableViewConfig, setStableViewConfig] = useState(viewConfig);
   if (
     !shallowEqualRecord(
-      viewConfigRef.current as unknown as Record<string, unknown>,
+      stableViewConfig as unknown as Record<string, unknown>,
       viewConfig as unknown as Record<string, unknown>,
     )
   ) {
-    viewConfigRef.current = viewConfig;
+    setStableViewConfig(viewConfig);
   }
-  const stableViewConfig = viewConfigRef.current;
 
   if (calendar && Object.keys(options).length > 0) {
     warnOnce(
@@ -1689,8 +1758,8 @@ function Gantt<TData = unknown>({
   };
 
   return (
-    <GanttContext.Provider value={instance}>
-      <GanttViewConfigContext.Provider value={stableViewConfig}>
+    <GanttContext.Provider value={instance as GanttInstance<unknown>}>
+      <GanttViewConfigContext.Provider value={stableViewConfig as GanttViewConfig<unknown>}>
         {useRender({
           defaultTagName: "div",
           render,

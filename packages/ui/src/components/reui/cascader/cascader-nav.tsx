@@ -6,6 +6,7 @@ import { useDirection } from "@base-ui/react/direction-provider";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { flushSync } from "react-dom";
 
 import { cn } from "@kumix/utils";
 import { useCascaderActions, useCascaderState } from "./cascader-context";
@@ -128,7 +129,7 @@ function CascaderBreadcrumb({
   // `collapseCascaderPath` never collapses the last node away, so this is
   // always the final segment - derived rather than assumed, so a `collapse`
   // mode that ever changes that cannot mark an ancestor as the current page.
-  const currentValue = nodes.length ? nodes[nodes.length - 1].value : null;
+  const currentValue = nodes.length ? nodes[nodes.length - 1]!.value : null;
 
   // See `CascaderBack`: the hide check must not short-circuit past `useRender`.
   const hidden = mode !== "drill" || nodes.length === 0;
@@ -273,9 +274,13 @@ function CascaderInput({
 
   /**
    * Moves the highlight to `targetIndex` in `treeRows`. Base UI has no
-   * imperative setter (`actionsRef` is `{ unmount }`), so the move is arrow
-   * presses, sound only because `useListNavigation` fires `onItemHighlighted`
-   * SYNCHRONOUSLY per keydown. A press that fails to close the gap ends it.
+   * imperative setter (`actionsRef` only unmounts and closes), so the move is
+   * arrow presses, sound only because `useListNavigation` fires
+   * `onItemHighlighted` SYNCHRONOUSLY per keydown. Each press is flushed before
+   * the next: from Base UI 1.9 a key first re-seats the cursor on the last
+   * RENDERED highlight. A browser renders between two discrete events anyway,
+   * but inside a batch (`act()`, or a caller's own) every press would move from
+   * the same row. A press that fails to close the gap ends it.
    */
   const moveHighlightTo = (field: HTMLInputElement, targetIndex: number) => {
     const rowIndex = () => {
@@ -288,7 +293,9 @@ function CascaderInput({
     for (let step = 0; step < treeRows.length; step += 1) {
       if (current === -1 || current === targetIndex) return;
       const key = current > targetIndex ? "ArrowUp" : "ArrowDown";
-      field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      flushSync(() => {
+        field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      });
       const next = rowIndex();
       const progressed =
         key === "ArrowUp"
@@ -321,7 +328,7 @@ function CascaderInput({
     if (!highlighted) return;
     const rowIndex = treeRows.findIndex((row) => row.node.value === highlighted.value);
     if (rowIndex < 0) return;
-    const row = treeRows[rowIndex];
+    const row = treeRows[rowIndex]!;
 
     if (forward) {
       if (!row.branch) return;
@@ -518,7 +525,7 @@ function CascaderValue({
   } else if (display === "count" || (multiple && selectedValues.length > 1)) {
     content = labels.selectedCount(selectedValues.length);
   } else {
-    const leaf = path[path.length - 1] ?? selected[0];
+    const leaf = path[path.length - 1] ?? selected[0]!;
     const segments =
       display === "leaf"
         ? [{ type: "node" as const, node: leaf }]

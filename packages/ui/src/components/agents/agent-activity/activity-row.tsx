@@ -13,7 +13,7 @@ import {
   SquareTerminal,
   Wrench,
 } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, PresenceContext, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
 import { EASE_OUT, SPRING_LAYOUT } from "../../../lib/ease";
@@ -45,11 +45,19 @@ function StepRow({ item }: { item: AgentActivityStep }) {
             <Check className="size-4" strokeWidth={1.8} />
           ) : state === "active" ? (
             <span className="relative grid size-3 place-items-center">
-              <motion.span
-                className="bg-foreground/10 absolute inset-0 rounded-full"
-                animate={{ opacity: [0.35, 0.8, 0.35] }}
-                transition={{ duration: 1.5, ease: "easeInOut", repeat: Number.POSITIVE_INFINITY }}
-              />
+              {/* The pulse is a mount animation. Clear the presence context so
+                    IconSwap cannot freeze it on a step that mounts active. */}
+              <PresenceContext.Provider value={null}>
+                <motion.span
+                  className="bg-foreground/10 absolute inset-0 rounded-full"
+                  animate={{ opacity: [0.35, 0.8, 0.35] }}
+                  transition={{
+                    duration: 1.5,
+                    ease: "easeInOut",
+                    repeat: Number.POSITIVE_INFINITY,
+                  }}
+                />
+              </PresenceContext.Provider>
               <span className="bg-foreground/60 size-1.5 rounded-full" />
             </span>
           ) : (

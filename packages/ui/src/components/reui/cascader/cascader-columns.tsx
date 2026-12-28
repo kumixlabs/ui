@@ -19,6 +19,11 @@ import {
   warnCascaderOnce,
 } from "./cascader-lib";
 
+// `process` for the type checker only: a Vite app has no Node types, and
+// every bundler (Vite in dev and build, Next, webpack) replaces
+// process.env.NODE_ENV before a browser runs it.
+declare const process: { env: { NODE_ENV?: string } };
+
 export interface CascaderColumnsProps extends Omit<React.ComponentProps<"div">, "children"> {
   /** Width of each column. */
   columnWidth?: number | string;

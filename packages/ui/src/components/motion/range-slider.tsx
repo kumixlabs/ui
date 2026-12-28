@@ -20,7 +20,8 @@ export interface RangeSliderProps extends SliderOptions {
 
 export function RangeSlider({ showTicks = true, className, ...options }: RangeSliderProps) {
   const reduce = useReducedMotion();
-  const { percent, dragging, min, max, step, trackProps, sliderProps } = useSlider(options);
+  const { percent, dragging, min, max, step, focusRing, trackProps, sliderProps } =
+    useSlider(options);
   const [trackWidth, setTrackWidth] = useState(292);
   useLayoutEffect(() => {
     const track = trackProps.ref.current;
@@ -63,8 +64,17 @@ export function RangeSlider({ showTicks = true, className, ...options }: RangeSl
   return (
     <div
       {...trackProps}
+      // The hook focuses the handle on pointerdown. Keep the mouse event that
+      // follows a press or tap on the bare track from moving focus off it.
+      onMouseDown={(event) => {
+        if (event.button === 0) event.preventDefault();
+      }}
       className={cn(
         "bg-muted relative flex h-10 w-full touch-none items-center overflow-hidden rounded-lg",
+        // Keyboard focus outlines the whole track, drawn inside its edge, as
+        // the other sliders ring their whole surface. An inset ring on the
+        // 4px handle had no room to show.
+        focusRing && "outline-muted-foreground outline-2 -outline-offset-2 outline-solid",
         TOUCH_GESTURE_CLASS,
         options.disabled ? "pointer-events-none opacity-50" : "cursor-grab active:cursor-grabbing",
         className,
@@ -96,7 +106,7 @@ export function RangeSlider({ showTicks = true, className, ...options }: RangeSl
         {...sliderProps}
         animate={reduce ? undefined : { scaleY: dragging ? 1.35 : 1 }}
         transition={SPRING_BOUNCY}
-        className="bg-primary ring-primary/30 absolute top-1/2 left-0 h-6 w-1 rounded-full outline-none ring-inset focus-visible:ring-4"
+        className="bg-primary absolute top-1/2 left-0 h-6 w-1 rounded-full outline-none"
         style={{ x: thumbX, y: "-50%" }}
       />
     </div>

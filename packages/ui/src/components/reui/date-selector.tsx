@@ -1,12 +1,13 @@
 "use client";
 
-import type { ChangeEvent, ComponentProps } from "react";
+import type { ChangeEvent, ComponentProps, Dispatch, SetStateAction } from "react";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -18,7 +19,7 @@ import {
   CornerUpRightIcon,
   XIcon,
 } from "lucide-react";
-import type { DateRange, DayButton } from "react-day-picker";
+import type { DayButton, Root } from "react-day-picker";
 
 import { cn } from "@kumix/utils";
 import { useIsMobile } from "../../hooks/use-mobile";
@@ -35,6 +36,8 @@ export interface DateSelectorI18nConfig {
   cancel: string;
   clear: string;
   today: string;
+  previousMonth: string;
+  nextMonth: string;
   // Filter types
   filterTypes: {
     is: string;
@@ -71,6 +74,8 @@ export const DEFAULT_DATE_SELECTOR_I18N: DateSelectorI18nConfig = {
   cancel: "Cancel",
   clear: "Clear",
   today: "Today",
+  previousMonth: "Previous month",
+  nextMonth: "Next month",
   filterTypes: {
     is: "is",
     before: "before",
@@ -213,9 +218,28 @@ interface UseDateSelectorOptions {
 }
 
 // The clock has no event to subscribe to, but a store snapshot is still read
-// on every render. Compiled, a render-body clock read is cached at mount.
+// on every render. Compiled, a render-body clock read is cached at mount. The
+// server half reads none: the server knows no today, so it marks no day and,
+// with no value or baseYear, renders no days or years.
 const subscribeToClock = () => () => {};
-const getCurrentYear = () => new Date().getFullYear();
+const getToday = () => new Date().setHours(0, 0, 0, 0);
+const noToday = () => null;
+const onCurrentMonth = () => "current" as const;
+
+// The month a selector shows before it knows today: one no grid renders.
+const PENDING_MONTH = new Date(0);
+
+/** A year someone types in full: "25" is the year 25, not 2025. */
+const isYearInReach = (year: number) => year >= 1900 && year <= 2100;
+
+/**
+ * Keeps the date or period held where the app's is equal. An app that makes a
+ * new Date on every render would else hear of a change on every render.
+ */
+const keepEqual =
+  <T,>(next: T) =>
+  (held: T) =>
+    JSON.stringify(held) === JSON.stringify(next) ? held : next;
 
 /** Where a calendar month sits against today's month. */
 function getMonthPosition(month: Date | undefined) {
@@ -237,13 +261,14 @@ export function useDateSelector({
   maxYear,
   periodTypes,
 }: UseDateSelectorOptions) {
-  const clockYear = useSyncExternalStore(subscribeToClock, getCurrentYear, getCurrentYear);
-  const currentYear = baseYear ?? clockYear;
+  const todayMs = useSyncExternalStore(subscribeToClock, getToday, noToday);
+  const today = useMemo(() => (todayMs === null ? undefined : new Date(todayMs)), [todayMs]);
+  const currentYear = baseYear ?? today?.getFullYear();
 
   const validDefaultPeriodType = useMemo(() => {
     if (!periodTypes || periodTypes.length === 0) return defaultPeriodType;
     if (periodTypes.includes(defaultPeriodType)) return defaultPeriodType;
-    return periodTypes[0];
+    return periodTypes[0]!;
   }, [periodTypes, defaultPeriodType]);
 
   // Use presetMode if provided, otherwise use value or default
@@ -255,7 +280,13 @@ export function useDateSelector({
   const [filterType, setFilterType] = useState<DateSelectorFilterType>(effectiveFilterType);
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(value?.startDate);
   const [selectedEndDate, setSelectedEndDate] = useState<Date | undefined>(value?.endDate);
-  const [calendarMonth, setCalendarMonth] = useState(() => value?.startDate || new Date());
+  // The month picked or navigated to; until then, today's.
+  const [pickedMonth, setPickedMonth] = useState(value?.startDate);
+  const calendarMonth = pickedMonth ?? today ?? PENDING_MONTH;
+  const setCalendarMonth: Dispatch<SetStateAction<Date>> = useCallback(
+    (next) => setPickedMonth(typeof next === "function" ? next(calendarMonth) : next),
+    [calendarMonth],
+  );
   const [selectedYear, setSelectedYear] = useState<number | undefined>(value?.year);
   const [selectedMonth, setSelectedMonth] = useState<number | undefined>(value?.month);
   const [selectedQuarter, setSelectedQuarter] = useState<number | undefined>(value?.quarter);
@@ -268,10 +299,14 @@ export function useDateSelector({
   );
   const [hoverDate, setHoverDate] = useState<Date | undefined>();
 
+  // From minYear to maxYear, or up to the current year; without a minYear,
+  // yearRange years around the current one.
   const years = useMemo(() => {
-    if (minYear !== undefined && maxYear !== undefined) {
-      return Array.from({ length: maxYear - minYear + 1 }, (_, i) => minYear + i);
+    const lastYear = maxYear ?? currentYear;
+    if (minYear !== undefined && lastYear !== undefined) {
+      return Array.from({ length: lastYear - minYear + 1 }, (_, i) => minYear + i);
     }
+    if (currentYear === undefined) return [];
     return Array.from({ length: yearRange }, (_, i) => currentYear - Math.floor(yearRange / 2) + i);
   }, [currentYear, yearRange, minYear, maxYear]);
 
@@ -429,33 +464,58 @@ export function useDateSelector({
     [rangeStart, rangeEnd],
   );
 
-  useEffect(() => {
+  // What the selection was last set from: a new value or mode sets it again as this render
+  // runs, where an effect would paint the old selection first and render again.
+  const [syncedFrom, setSyncedFrom] = useState({
+    value,
+    validDefaultPeriodType,
+    defaultFilterType,
+    presetMode,
+  });
+  if (
+    syncedFrom.value !== value ||
+    syncedFrom.validDefaultPeriodType !== validDefaultPeriodType ||
+    syncedFrom.defaultFilterType !== defaultFilterType ||
+    syncedFrom.presetMode !== presetMode
+  ) {
+    setSyncedFrom({
+      value,
+      validDefaultPeriodType,
+      defaultFilterType,
+      presetMode,
+    });
     if (value) {
       setPeriodType(value.period || validDefaultPeriodType);
       // Use presetMode if provided, otherwise use value's operator or default
-      const newFilterType = presetMode ?? value.operator ?? defaultFilterType;
-      setFilterType(newFilterType);
-      setSelectedDate(value.startDate);
-      setSelectedEndDate(value.endDate);
+      setFilterType(presetMode ?? value.operator ?? defaultFilterType);
+      setSelectedDate(keepEqual(value.startDate));
+      setSelectedEndDate(keepEqual(value.endDate));
       setSelectedYear(value.year);
       setSelectedMonth(value.month);
       setSelectedQuarter(value.quarter);
       setSelectedHalfYear(value.halfYear);
-      setRangeStart(value.rangeStart);
-      setRangeEnd(value.rangeEnd);
+      setRangeStart(keepEqual(value.rangeStart));
+      setRangeEnd(keepEqual(value.rangeEnd));
+    } else {
+      // The app took its value back: a reset
+      if (syncedFrom.value) clearSelection();
+      // A new presetMode is the filter type
+      if (presetMode !== undefined && presetMode !== syncedFrom.presetMode) {
+        setFilterType(presetMode);
+      }
     }
-  }, [value, validDefaultPeriodType, defaultFilterType, presetMode]);
+  }
 
-  // Sync filterType when presetMode changes
+  // Read as it is called: one written inline is new on every render, and one
+  // that stores the value would then be called without end.
+  const onChangeRef = useRef(onChange);
   useEffect(() => {
-    if (presetMode !== undefined) {
-      setFilterType(presetMode);
-    }
-  }, [presetMode]);
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
   useEffect(() => {
-    onChange?.(currentValue);
-  }, [currentValue, onChange]);
+    onChangeRef.current?.(currentValue);
+  }, [currentValue]);
 
   return {
     // State
@@ -464,6 +524,8 @@ export function useDateSelector({
     selectedDate,
     selectedEndDate,
     calendarMonth,
+    /** Today's start, or undefined on the server, which reads no clock. */
+    today,
     selectedYear,
     selectedMonth,
     selectedQuarter,
@@ -579,7 +641,7 @@ function DateSelectorPeriodTabs({
   const monthPosition = useSyncExternalStore(
     subscribeToClock,
     getCalendarMonthPosition,
-    getCalendarMonthPosition,
+    onCurrentMonth,
   );
 
   const tabs: { value: DateSelectorPeriodType; label: string }[] = [
@@ -632,6 +694,7 @@ function DateSelectorPeriodTabs({
             variant="ghost"
             className="size-8.5"
             onClick={() => onMonthChange(subMonths(calendarMonth, 1))}
+            aria-label={i18n.previousMonth}
           >
             <ChevronLeftIcon className="size-4" />
           </Button>
@@ -639,6 +702,7 @@ function DateSelectorPeriodTabs({
             variant="ghost"
             className="size-8.5"
             onClick={() => onMonthChange(addMonths(calendarMonth, 1))}
+            aria-label={i18n.nextMonth}
           >
             <ChevronRightIcon className="size-4" />
           </Button>
@@ -650,6 +714,8 @@ function DateSelectorPeriodTabs({
 
 interface DateSelectorDayPickerProps {
   currentMonth: Date;
+  /** Passed on, so react-day-picker never reads the clock itself. */
+  today: Date;
   selectedDate?: Date;
   selectedEndDate?: Date;
   onDayClick: (day: Date) => void;
@@ -658,11 +724,22 @@ interface DateSelectorDayPickerProps {
   hoverDate?: Date;
   showTwoMonths?: boolean;
   weekStartsOn?: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  onMonthChange?: (date: Date) => void;
   className?: string;
+}
+
+/**
+ * shadcn's Calendar writes its root inline, a new component on every render
+ * (shadcn-ui/ui#11635), so each hover would replace all its days: a tap hovers
+ * and presses in one go, and its click would fall on a day that is gone.
+ */
+function CalendarRoot({ rootRef, ...props }: ComponentProps<typeof Root>) {
+  return <div data-slot="calendar" ref={rootRef} {...props} />;
 }
 
 function DateSelectorDayPicker({
   currentMonth,
+  today,
   selectedDate,
   selectedEndDate,
   onDayClick,
@@ -671,45 +748,40 @@ function DateSelectorDayPicker({
   hoverDate,
   showTwoMonths = true,
   weekStartsOn,
+  onMonthChange,
   className,
 }: DateSelectorDayPickerProps) {
   const { i18n } = useDateSelectorContext();
   const isMobile = useIsMobile();
 
-  // Convert to react-day-picker format
-  const selected: Date | DateRange | undefined = isRange
-    ? selectedDate && selectedEndDate
-      ? { from: selectedDate, to: selectedEndDate }
-      : selectedDate
-        ? { from: selectedDate, to: hoverDate || selectedDate }
-        : undefined
-    : selectedDate;
+  // A range being picked runs to the day under the pointer, on either side of
+  // the day pressed first
+  const end = selectedEndDate ?? hoverDate ?? selectedDate;
+  const range =
+    selectedDate && end
+      ? selectedDate < end
+        ? { from: selectedDate, to: end }
+        : { from: end, to: selectedDate }
+      : undefined;
 
-  const handleSelect = (date: Date | DateRange | undefined) => {
-    if (!date) {
-      return;
-    }
-
-    if (isRange && "from" in date) {
-      // For range mode
-      if (date.from && !date.to) {
-        // First click - set start date
-        onDayClick(date.from);
-      } else if (date.from && date.to) {
-        // Range selected - set end date
-        onDayClick(date.to);
-      }
-    } else if (!isRange && date instanceof Date) {
-      onDayClick(date);
-    }
-  };
+  // The day pressed, not the range react-day-picker makes of it: that one keeps
+  // the last range's end when the next begins before it.
+  const handleSelect = (_selected: unknown, day: Date) => onDayClick(day);
 
   // Create custom DayButton component with hover support
   const CustomDayButton = useCallback(
     (props: ComponentProps<typeof DayButton>) => {
+      // The day the keys move to: shadcn's Calendar for Base UI leaves its own
+      // ref off the button (shadcn-ui/ui#13233), and its props don't name one.
+      const focus = {
+        ref: (button: HTMLButtonElement | null) => {
+          if (props.modifiers.focused) button?.focus();
+        },
+      };
       return (
         <CalendarDayButton
           {...props}
+          {...focus}
           onMouseEnter={() => {
             if (isRange && onDayHover && props.day) {
               onDayHover(props.day.date);
@@ -730,7 +802,7 @@ function DateSelectorDayPicker({
   const formatters = {
     formatWeekdayName: (date: Date) => {
       const dayIndex = date.getDay();
-      return i18n.weekdaysShort[dayIndex] || i18n.weekdays[dayIndex];
+      return (i18n.weekdaysShort[dayIndex] || i18n.weekdays[dayIndex]) ?? "";
     },
     formatMonthCaption: (date: Date) => {
       const monthIndex = date.getMonth();
@@ -744,9 +816,11 @@ function DateSelectorDayPicker({
       {isRange ? (
         <Calendar
           month={currentMonth}
+          onMonthChange={onMonthChange}
+          today={today}
           mode="range"
-          selected={selected as DateRange | undefined}
-          onSelect={handleSelect as (range: DateRange | undefined) => void}
+          selected={range}
+          onSelect={handleSelect}
           numberOfMonths={isMobile ? 1 : showTwoMonths ? 2 : 1}
           showOutsideDays={true}
           weekStartsOn={weekStartsOn}
@@ -758,15 +832,18 @@ function DateSelectorDayPicker({
             nav: "hidden",
           }}
           components={{
+            Root: CalendarRoot,
             DayButton: CustomDayButton,
           }}
         />
       ) : (
         <Calendar
           month={currentMonth}
+          onMonthChange={onMonthChange}
+          today={today}
           mode="single"
-          selected={selected as Date | undefined}
-          onSelect={handleSelect as (date: Date | undefined) => void}
+          selected={selectedDate}
+          onSelect={handleSelect}
           numberOfMonths={isMobile ? 1 : showTwoMonths ? 2 : 1}
           showOutsideDays={true}
           weekStartsOn={weekStartsOn}
@@ -778,6 +855,7 @@ function DateSelectorDayPicker({
             nav: "hidden",
           }}
           components={{
+            Root: CalendarRoot,
             DayButton: CustomDayButton,
           }}
         />
@@ -840,6 +918,7 @@ function DateSelectorPeriodGrid({
                       !isRangeEnd &&
                       "bg-accent dark:bg-accent/60",
                   )}
+                  aria-pressed={isSelected || isRangeStart || isRangeEnd || inRange}
                   onClick={() => onSelect(year, index)}
                 >
                   {item}
@@ -892,6 +971,7 @@ function DateSelectorYearList({
                 !isRangeEnd &&
                 "bg-accent dark:bg-accent/60",
             )}
+            aria-pressed={isSelected || isRangeStart || isRangeEnd || inRange}
             onClick={() => onSelect(year)}
           >
             {year}
@@ -937,10 +1017,10 @@ export function DateSelector({
   showTwoMonths = true,
   label,
   className,
-  yearRange = 10,
+  yearRange,
   baseYear,
-  minYear = 2015,
-  maxYear = 2026,
+  minYear,
+  maxYear,
   i18n: i18nOverride,
   inputHint,
   dayDateFormat = "MM/dd/yyyy",
@@ -952,6 +1032,9 @@ export function DateSelector({
     [i18nOverride],
   );
 
+  // The years since 2015, unless the app asks for those around a year.
+  const isAroundYear = maxYear === undefined && (yearRange ?? baseYear) !== undefined;
+
   const selector = useDateSelector({
     value,
     onChange,
@@ -959,9 +1042,9 @@ export function DateSelector({
     defaultFilterType,
     presetMode,
     allowRange,
-    yearRange,
+    yearRange: yearRange ?? 10,
     baseYear,
-    minYear,
+    minYear: minYear ?? (isAroundYear ? undefined : 2015),
     maxYear,
     periodTypes,
   });
@@ -972,6 +1055,7 @@ export function DateSelector({
     selectedDate,
     selectedEndDate,
     calendarMonth,
+    today,
     selectedYear,
     selectedMonth,
     selectedQuarter,
@@ -997,12 +1081,13 @@ export function DateSelector({
   const [inputValue, setInputValue] = useState(displayValue);
   const [isInputFocused, setIsInputFocused] = useState(false);
 
-  // Sync input value when displayValue changes (but not when user is typing)
-  useEffect(() => {
-    if (!isInputFocused) {
-      setInputValue(displayValue);
-    }
-  }, [displayValue, isInputFocused]);
+  // The field follows the value while the person is not typing in it: set as this render
+  // runs, where an effect would paint the old text first and render again.
+  const [shownFrom, setShownFrom] = useState({ displayValue, isInputFocused });
+  if (shownFrom.displayValue !== displayValue || shownFrom.isInputFocused !== isInputFocused) {
+    setShownFrom({ displayValue, isInputFocused });
+    if (!isInputFocused) setInputValue(displayValue);
+  }
 
   // Compute date formats for parsing
   const dateFormats = useMemo(() => {
@@ -1031,7 +1116,7 @@ export function DateSelector({
       const yearMatch = trimmed.match(/^\d{4}$/);
       if (yearMatch) {
         const year = parseInt(yearMatch[0]);
-        if (year >= 1900 && year <= 2100) {
+        if (isYearInReach(year)) {
           return {
             period: "year",
             operator: presetMode ?? filterType,
@@ -1043,9 +1128,9 @@ export function DateSelector({
       // Try parsing as quarter (e.g., "Q4", "Q1 2025")
       const quarterMatch = trimmed.match(/^Q([1-4])(?:\s+(\d{4}))?$/i);
       if (quarterMatch) {
-        const quarter = parseInt(quarterMatch[1]) - 1;
+        const quarter = parseInt(quarterMatch[1]!) - 1;
         const year = quarterMatch[2] ? parseInt(quarterMatch[2]) : new Date().getFullYear();
-        if (year >= 1900 && year <= 2100) {
+        if (isYearInReach(year)) {
           return {
             period: "quarter",
             operator: presetMode ?? filterType,
@@ -1059,7 +1144,7 @@ export function DateSelector({
       for (const dateFormat of dateFormats) {
         try {
           const parsed = parse(trimmed, dateFormat, new Date());
-          if (!Number.isNaN(parsed.getTime())) {
+          if (isYearInReach(parsed.getFullYear())) {
             return {
               period: "day",
               operator: presetMode ?? filterType,
@@ -1085,9 +1170,10 @@ export function DateSelector({
       const parsed = parseInputValue(newValue);
       if (parsed) {
         onChange?.(parsed);
+        if (parsed.startDate) setCalendarMonth(parsed.startDate);
       }
     },
-    [onChange, parseInputValue],
+    [onChange, parseInputValue, setCalendarMonth],
   );
 
   const handleInputBlur = useCallback(() => {
@@ -1129,6 +1215,7 @@ export function DateSelector({
               <button
                 type="button"
                 onClick={clearSelection}
+                aria-label={mergedI18n.clear}
                 className={cn(
                   // Base Styles
                   "absolute end-2.5 top-1/2 size-4 -translate-y-1/2 cursor-pointer rounded-xs",
@@ -1154,17 +1241,22 @@ export function DateSelector({
 
         {periodType === "day" ? (
           <div className="w-full pb-1">
-            <DateSelectorDayPicker
-              currentMonth={calendarMonth}
-              selectedDate={selectedDate}
-              selectedEndDate={selectedEndDate}
-              onDayClick={handleDayClick}
-              isRange={filterType === "between" && allowRange}
-              onDayHover={setHoverDate}
-              hoverDate={hoverDate}
-              showTwoMonths={showTwoMonths}
-              weekStartsOn={weekStartsOn}
-            />
+            {/* No days before the clock is read: the server knows no month */}
+            {today && (
+              <DateSelectorDayPicker
+                currentMonth={calendarMonth}
+                today={today}
+                selectedDate={selectedDate}
+                selectedEndDate={selectedEndDate}
+                onDayClick={handleDayClick}
+                isRange={filterType === "between" && allowRange}
+                onDayHover={setHoverDate}
+                hoverDate={hoverDate}
+                showTwoMonths={showTwoMonths}
+                weekStartsOn={weekStartsOn}
+                onMonthChange={setCalendarMonth}
+              />
+            )}
           </div>
         ) : (
           <div className="-mr-3 w-full">

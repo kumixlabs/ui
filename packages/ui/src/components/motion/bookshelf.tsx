@@ -23,6 +23,7 @@ import {
 
 import { cn } from "@kumix/utils";
 import { useHoverCapable } from "../../hooks/use-hover-capable";
+import { useHydratedReducedMotion } from "../../hooks/use-hydrated";
 import { type BookSounds, createBookSounds } from "../../lib/book-sounds";
 import { EASE_OUT, SPRING_MOUSE } from "../../lib/ease";
 import { useMessages } from "../../lib/i18n";
@@ -472,6 +473,7 @@ function Book({
   onHover: (over: boolean) => void;
   onSettled: () => void;
 }) {
+  const hideShades = useHydratedReducedMotion();
   const thickness = book.thickness ?? DEFAULT_THICKNESS;
   const text = book.textColor ?? readableText(book.color);
   const turned = open && !reduce;
@@ -590,7 +592,7 @@ function Book({
                   thickness={thickness}
                   height={height}
                   hidden={open && reduce}
-                  shade={reduce ? null : spineShade}
+                  shade={hideShades ? null : spineShade}
                 />
                 <Cover
                   book={book}
@@ -600,7 +602,7 @@ function Book({
                   height={height}
                   reduce={reduce}
                   open={open}
-                  shade={reduce ? null : coverShade}
+                  shade={hideShades ? null : coverShade}
                 />
               </motion.span>
             </motion.span>
@@ -727,8 +729,9 @@ function Cover({
   // Closed, the cover runs back from the spine's right edge into the shelf,
   // facing right: books left of centre show it, books right of centre hide
   // its back face. With reduced motion the book never turns: the cover lies
-  // flat and fades in over the spine instead.
-  const flat = reduce;
+  // flat and fades in over the spine instead. The transform is a plain style,
+  // which hydration doesn't correct, so it waits for the hydrated value.
+  const flat = useHydratedReducedMotion();
   return (
     <motion.span
       className={cn(
@@ -744,7 +747,7 @@ function Cover({
         transform: flat ? "none" : `translateX(${thickness}px) rotateY(90deg)`,
       }}
       initial={false}
-      animate={{ opacity: flat && !open ? 0 : 1 }}
+      animate={{ opacity: reduce && !open ? 0 : 1 }}
       transition={FADE}
     >
       {book.coverImage ? (

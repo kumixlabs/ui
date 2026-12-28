@@ -3,6 +3,7 @@
 import { motion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useHydratedReducedMotion } from "../../../hooks/use-hydrated";
 import { EASE_OUT, SPRING_GLIDE, SPRING_PANEL } from "../../../lib/ease";
 import { usePriceTargetFan } from "./context";
 import { H, ink, PAD } from "./utils";
@@ -162,6 +163,7 @@ export function PriceTargetFanTargets({ className }: { className?: string }) {
 
 export function PriceTargetFanNow({ className }: { className?: string }) {
   const { geo, reduce, drawn } = usePriceTargetFan();
+  const hideRing = useHydratedReducedMotion();
   return (
     <g className={cn(className)}>
       {/* the now dot lands as the history arrives */}
@@ -176,7 +178,7 @@ export function PriceTargetFanNow({ className }: { className?: string }) {
         style={{ transformOrigin: `${geo.nowX}px ${geo.nowY}px` }}
       />
       {/* the live tail: a ring leaves the now dot every few seconds */}
-      {!reduce && (
+      {!hideRing && (
         <motion.circle
           cx={geo.nowX}
           cy={geo.nowY}

@@ -22,6 +22,7 @@ export function DateRangePickerHeader({ className, ...props }: DateRangePickerHe
     openChoices,
     monthNameFormat,
     month,
+    monthPending,
     yearPage,
     yearPageEnd,
     year,
@@ -37,7 +38,14 @@ export function DateRangePickerHeader({ className, ...props }: DateRangePickerHe
     view === "years" ? "nextYears" : view === "months" ? "nextYear" : "nextMonth",
   );
   return (
-    <div {...props} className={cn("mb-2 flex items-center justify-between gap-1", className)}>
+    <div
+      {...props}
+      className={cn(
+        "mb-2 flex items-center justify-between gap-1",
+        className,
+        monthPending && "invisible",
+      )}
+    >
       <div className="flex min-w-0 items-center gap-0.5">
         <button
           ref={monthTrigger}

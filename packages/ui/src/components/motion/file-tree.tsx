@@ -15,6 +15,7 @@ import { ChevronRight, File, Folder, FolderOpen } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useHydratedReducedMotion } from "../../hooks/use-hydrated";
 import { EASE_OUT, SPRING_LAYOUT, SPRING_SWAP } from "../../lib/ease";
 import { useMessages } from "../../lib/i18n";
 import { SharedLayoutBg } from "./shared-layout-bg";
@@ -231,6 +232,7 @@ export function FileTree({
   classNames,
 }: FileTreeProps) {
   const reduce = useReducedMotion() ?? false;
+  const plainIcons = useHydratedReducedMotion();
   const t = useMessages("fileTree", fileTreeMessages, labels);
   const [internalValue, setInternalValue] = useState(defaultValue);
   const [internalExpandedIds, setInternalExpandedIds] = useState(defaultExpandedIds);
@@ -416,7 +418,7 @@ export function FileTree({
                   classNames?.icon,
                 )}
               >
-                {row.item.icon ?? <DefaultIcon item={row.item} open={isOpen} reduce={reduce} />}
+                {row.item.icon ?? <DefaultIcon item={row.item} open={isOpen} reduce={plainIcons} />}
               </span>
 
               <span className={cn("relative z-10 min-w-0 flex-1 truncate", classNames?.label)}>

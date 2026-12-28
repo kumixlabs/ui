@@ -123,7 +123,7 @@ function parseRRuleDate(value: string, timeZone?: string): Date {
   const date = z
     ? new Date(`${y}-${m}-${d}T${hh}:${mm}:${ss}Z`)
     : timeZone
-      ? new Date(new TZDate(+y, +m - 1, +d, +hh, +mm, +ss, timeZone).getTime())
+      ? new Date(new TZDate(+y!, +m! - 1, +d!, +hh, +mm, +ss, timeZone).getTime())
       : new Date(`${y}-${m}-${d}T${hh}:${mm}:${ss}`);
   if (Number.isNaN(date.getTime())) {
     throw new EventCalendarRecurrenceError(`UNTIL=${value}`);
@@ -403,7 +403,8 @@ function expandRecurrence<TData>(
       return zonedDate(year, month, edge === "first" ? 1 : daysInMonth(year, month));
     }
     const year = addYears(zonedStart, period * interval).getFullYear();
-    const month = (edge === "first" ? yearlyMonths[0] : yearlyMonths[yearlyMonths.length - 1]) - 1;
+    const month =
+      (edge === "first" ? yearlyMonths[0]! : yearlyMonths[yearlyMonths.length - 1]!) - 1;
     return zonedDate(year, month, edge === "first" ? 1 : daysInMonth(year, month));
   };
 

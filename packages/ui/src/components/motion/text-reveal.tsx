@@ -10,7 +10,7 @@ type SplitMode = "word" | "char";
 
 export interface TextRevealProps {
   /** Text to reveal. Pass an array to put each string on its own line. */
-  text: string | string[];
+  text: string | readonly string[];
   /** Element to render as the root. Default: "span" */
   as?: ElementType;
   /** Classes merged onto the root element. */
@@ -94,14 +94,12 @@ export function TextReveal({
           const unitCount = unitCounts.get(unit) ?? 0;
           unitCounts.set(unit, unitCount + 1);
           const unitKey = `${unit}-${unitCount}`;
+          // Reduced motion states the resting offset and blur: server HTML
+          // carries the full-motion start, and only stated values replace it.
           const initial = reduce
-            ? { opacity: 0 }
+            ? { y: 0, opacity: 0, filter: "blur(0px)" }
             : { y: yOffset, opacity: 0, filter: `blur(${blur}px)` };
-          const animate = shouldAnimate
-            ? reduce
-              ? { opacity: 1 }
-              : { y: 0, opacity: 1, filter: "blur(0px)" }
-            : initial;
+          const animate = shouldAnimate ? { y: 0, opacity: 1, filter: "blur(0px)" } : initial;
           const transition: Transition = reduce
             ? { opacity: { duration: 0.25, ease: EASE_OUT, delay: d * 0.3 } }
             : {

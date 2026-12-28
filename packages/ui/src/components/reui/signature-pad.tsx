@@ -6,6 +6,8 @@ import type {
   PointerEvent as ReactPointerEvent,
   Ref,
 } from "react";
+// Title: Signature Pad
+// Description: Shadcn signature pad with pressure and velocity ink, touch and stylus input, undo and redo, form fields and PNG, JPEG or SVG export.
 import {
   createContext,
   memo,
@@ -87,7 +89,7 @@ function circlePath(x: number, y: number, r: number) {
  * `nonzero` fill instead of punching holes.
  */
 function outlinePath(points: SignaturePadPoint[], from: number, to: number) {
-  const [startX, startY, startSize] = points[from];
+  const [startX, startY, startSize] = points[from]!;
   if (from === to) return circlePath(startX, startY, startSize / 2);
 
   const left: [number, number][] = [];
@@ -96,34 +98,34 @@ function outlinePath(points: SignaturePadPoint[], from: number, to: number) {
   let ny = 1;
 
   for (let i = from; i <= to; i++) {
-    const [ax, ay] = points[Math.max(i - 1, from)];
-    const [bx, by] = points[Math.min(i + 1, to)];
+    const [ax, ay] = points[Math.max(i - 1, from)]!;
+    const [bx, by] = points[Math.min(i + 1, to)]!;
     const length = Math.hypot(bx - ax, by - ay);
     if (length > 1e-6) {
       nx = -(by - ay) / length;
       ny = (bx - ax) / length;
     }
-    const [x, y, size] = points[i];
+    const [x, y, size] = points[i]!;
     const r = size / 2;
     left.push([x + nx * r, y + ny * r]);
     right.push([x - nx * r, y - ny * r]);
   }
 
   const last = left.length - 1;
-  const endRadius = round(points[to][2] / 2);
+  const endRadius = round(points[to]![2] / 2);
   const startRadius = round(startSize / 2);
 
-  let d = `M${pair(...left[0])}`;
+  let d = `M${pair(...left[0]!)}`;
   for (let i = 1; i < last; i++) {
-    const [x, y] = left[i];
-    d += `Q${pair(x, y)} ${pair((x + left[i + 1][0]) / 2, (y + left[i + 1][1]) / 2)}`;
+    const [x, y] = left[i]!;
+    d += `Q${pair(x, y)} ${pair((x + left[i + 1]![0]) / 2, (y + left[i + 1]![1]) / 2)}`;
   }
-  d += `L${pair(...left[last])}A${endRadius} ${endRadius} 0 0 0 ${pair(...right[last])}`;
+  d += `L${pair(...left[last]!)}A${endRadius} ${endRadius} 0 0 0 ${pair(...right[last]!)}`;
   for (let i = last - 1; i > 0; i--) {
-    const [x, y] = right[i];
-    d += `Q${pair(x, y)} ${pair((x + right[i - 1][0]) / 2, (y + right[i - 1][1]) / 2)}`;
+    const [x, y] = right[i]!;
+    d += `Q${pair(x, y)} ${pair((x + right[i - 1]![0]) / 2, (y + right[i - 1]![1]) / 2)}`;
   }
-  return `${d}L${pair(...right[0])}A${startRadius} ${startRadius} 0 0 0 ${pair(...left[0])}Z`;
+  return `${d}L${pair(...right[0]!)}A${startRadius} ${startRadius} 0 0 0 ${pair(...left[0]!)}Z`;
 }
 
 function isCorner(a: SignaturePadPoint, b: SignaturePadPoint, c: SignaturePadPoint) {
@@ -143,7 +145,7 @@ function getSignaturePadStrokePath(stroke: SignaturePadStroke) {
   let d = "";
   let start = 0;
   for (let i = 1; i < points.length - 1; i++) {
-    if (isCorner(points[i - 1], points[i], points[i + 1])) {
+    if (isCorner(points[i - 1]!, points[i]!, points[i + 1]!)) {
       d += outlinePath(points, start, i);
       start = i;
     }
@@ -381,7 +383,7 @@ function sameStrokes(a: SignaturePadStroke[], b: SignaturePadStroke[]) {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   return a.every((stroke, index) => {
-    const other = b[index];
+    const other = b[index]!;
     if (stroke === other) return true;
     const { points } = stroke;
     const last = points.length - 1;
@@ -389,8 +391,8 @@ function sameStrokes(a: SignaturePadStroke[], b: SignaturePadStroke[]) {
       stroke.color === other.color &&
       points.length === other.points.length &&
       (last < 0 ||
-        (points[0].join() === other.points[0].join() &&
-          points[last].join() === other.points[last].join()))
+        (points[0]!.join() === other.points[0]!.join() &&
+          points[last]!.join() === other.points[last]!.join()))
     );
   });
 }
@@ -699,16 +701,18 @@ function SignaturePadArea({
 
   /* Set imperatively: a PNG needs a canvas, which only exists in the browser,
      and a controlled `value` would then differ between server and client. */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Sync the hidden input when the field changes.
   useEffect(() => {
     if (inputRef.current) {
       inputRef.current.value = serializeSignaturePad(api.strokes, config.format);
     }
-  }, [api.strokes, config.format]);
+  }, [api.strokes, config.format, config.name]);
 
   /* Listens on the input's own root (the document, or a shadow root) and asks
      for its form at reset time, so a `form` attribute or an owner that
      changes later is still honoured. The restore waits a task, like a native
      reset's default action, because any listener may still cancel it. */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Rebind form reset when the field changes.
   useEffect(() => {
     const root = inputRef.current?.getRootNode();
     if (!root) return;
@@ -724,7 +728,7 @@ function SignaturePadArea({
       root.removeEventListener("reset", onReset, true);
       window.clearTimeout(pending);
     };
-  }, []);
+  }, [config.name]);
 
   useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
 
@@ -988,7 +992,7 @@ function SignaturePadGuide({ className, children, ...props }: ComponentProps<"di
       data-slot="signature-pad-guide"
       aria-hidden="true"
       className={cn(
-        "border-muted-foreground/40 text-muted-foreground pointer-events-none absolute inset-x-6 bottom-8 flex items-end gap-2 border-b border-dashed pb-1.5 text-xs",
+        "text-muted-foreground border-muted-foreground/40 pointer-events-none absolute inset-x-6 bottom-8 flex items-end gap-2 border-b border-dashed pb-1.5 text-xs",
         className,
       )}
       {...props}

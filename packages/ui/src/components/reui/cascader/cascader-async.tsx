@@ -774,19 +774,28 @@ export function useCascaderLoader<T = unknown>({
   const hasResolve = typeof resolveValue === "function";
   const trimmed = query.trim();
 
+  // Serialised so the effects key on CONTENT, not on the array identity.
+  const levelsKey = JSON.stringify(levels);
+  const valuesKey = JSON.stringify(values);
+
   // THE load trigger: one declarative effect on the levels on screen, not a
   // call from `pushLevel`/`navigate`, which a controlled `path` never touches.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Reload visible levels when a request settles.
   React.useEffect(() => {
     if (!enabled || !hasLoader) return;
-    for (const key of levels) ensureLevel(key, "level");
-    // `levels` enters through `levelsKey`; `store` re-runs after a load lands.
-  }, [enabled, hasLoader, ensureLevel, levels]);
+    // Read from their copy, so a new array of the same levels runs nothing;
+    // `store` re-runs it after a load lands.
+    const keys: string[] = JSON.parse(levelsKey);
+    for (const key of keys) ensureLevel(key, "level");
+  }, [enabled, hasLoader, levelsKey, store, ensureLevel]);
+
+  // A cleared query or a closed popup drops the last results as it renders.
+  if (hasSearch && (!enabled || !trimmed) && search !== null) setSearch(null);
 
   React.useEffect(() => {
     if (!hasSearch) return undefined;
     if (!enabled || !trimmed) {
       abortKey(SEARCH_KEY);
-      setSearch((prev) => (prev === null ? prev : null));
       return undefined;
     }
     const timer = setTimeout(() => runSearch(trimmed), searchDebounce);
@@ -807,17 +816,19 @@ export function useCascaderLoader<T = unknown>({
   // NOT gated on `enabled`: the trigger shows the selection with the popup
   // closed, so a saved value is pathed on load, not on the first open.
   // `loadKey` re-runs it, because the reset dropped every resolved chain.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Resolve values again after a reset or re-enable.
   React.useEffect(() => {
     if (!hasResolve) return;
-    for (const value of values) {
+    // Read from their copy, as the levels are above.
+    const keys: string[] = JSON.parse(valuesKey);
+    for (const value of keys) {
       if (!value) continue;
       if (attempted.current.has(value)) continue;
       if (base.byValue.has(value) || known.current.has(value)) continue;
       attempted.current.add(value);
       runResolve(value);
     }
-    // `values` is depended on through `valuesKey`.
-  }, [hasResolve, base, runResolve, values]);
+  }, [enabled, hasResolve, valuesKey, base, runResolve, loadKey]);
 
   /* -------------------------------- the value ------------------------------ */
 

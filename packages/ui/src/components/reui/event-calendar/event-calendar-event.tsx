@@ -1,9 +1,16 @@
 "use client";
 
-import { type CSSProperties, createContext, type ReactNode, useContext, useMemo } from "react";
+import {
+  type CSSProperties,
+  createContext,
+  type ReactNode,
+  useContext,
+  useMemo,
+  useSyncExternalStore,
+} from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { addDays, format } from "date-fns";
+import { format } from "date-fns";
 import { RepeatIcon } from "lucide-react";
 
 import { cn } from "@kumix/utils";
@@ -15,7 +22,7 @@ import {
   useEventCalendarViewContext,
 } from "./event-calendar";
 import { markChipPress, useEventCalendarGestures, wasRecentDrag } from "./event-calendar-dnd";
-import { spansMultipleDays, toZoned, zonedStartOfDay } from "./event-calendar-lib";
+import { spansMultipleDays, toZoned, zonedNextDay, zonedStartOfDay } from "./event-calendar-lib";
 import type { EventCalendarOccurrence, EventCalendarSegment } from "./event-calendar-types";
 
 /** Event color presets; each stays legible on light and dark surfaces. */
@@ -60,6 +67,14 @@ const EVENT_CALENDAR_FADE_TRUNCATE =
   "w-full truncate @max-[10rem]:text-clip @max-[10rem]:[mask-image:linear-gradient(to_right,#000_calc(100%-0.75rem),transparent)] @max-[10rem]:rtl:[mask-image:linear-gradient(to_left,#000_calc(100%-0.75rem),transparent)]";
 
 /**
+ * A scrolling view's focus ring, on the box around its scroller (its own or a
+ * ScrollArea's), as a layer over what it holds: a ring of the scroller's own is
+ * clipped by the calendar and lies under the events.
+ */
+const EVENT_CALENDAR_SCROLL_RING =
+  "after:ring-ring/50 after:outline-ring/50 after:pointer-events-none after:absolute after:inset-0 after:z-40 after:rounded-[inherit] after:-outline-offset-1 after:ring-inset has-[>:focus-visible,>[data-slot=scroll-area]>:focus-visible]:after:ring-[3px] has-[>:focus-visible,>[data-slot=scroll-area]>:focus-visible]:after:outline-1";
+
+/**
  * The drag-to-create selection, shared by every view: a dashed primary
  * outline over a faint wash with the range printed inside. `box` is the timed
  * grid's single minute-positioned rectangle; `segment` is one day-cell slice
@@ -92,9 +107,12 @@ interface EventCalendarChipContextValue<TData = unknown> {
   isSelected: boolean;
 }
 
-const EventCalendarChipContext =
-  // biome-ignore lint/suspicious/noExplicitAny: <>
-  createContext<EventCalendarChipContextValue<any> | null>(null);
+// The clock has no event to subscribe to, so the snapshot is read on every
+// render. Its server half reads no clock.
+const subscribeToClock = () => () => {};
+const onServer = () => false;
+
+const EventCalendarChipContext = createContext<EventCalendarChipContextValue<unknown> | null>(null);
 
 /** The chip's subject; usable inside renderEvent content and chip children. */
 function useEventCalendarEventChip<TData = unknown>(): EventCalendarChipContextValue<TData> {
@@ -155,6 +173,12 @@ function EventCalendarEvent<TData = unknown>({
   // (the drag key matches, which would dim the clone itself).
   const isSelected = preview ? false : isSelectedRaw;
   const isDragging = preview ? false : isDraggingRaw;
+  // No timer: as fresh as the chip's last render. The server marks no chip.
+  const isPast = useSyncExternalStore(
+    subscribeToClock,
+    () => occurrence.end.getTime() < Date.now(),
+    onServer,
+  );
 
   const isBar = occurrence.allDay || spansMultipleDays(occurrence, settings.timeZone);
   const inTimeGrid = view === "week" || view === "day" || view === "days" || view === "resource";
@@ -220,7 +244,7 @@ function EventCalendarEvent<TData = unknown>({
     if (view !== "agenda") return "";
     if (occurrence.allDay) return settings.i18n.labels.allDay;
     const dayStart = zonedStartOfDay(segment.day, settings.timeZone);
-    const dayEnd = addDays(toZoned(dayStart, settings.timeZone), 1);
+    const dayEnd = zonedNextDay(dayStart, settings.timeZone);
     const startsBefore = occurrence.start < dayStart;
     const endsAfter = occurrence.end > dayEnd;
     if (startsBefore && endsAfter) return settings.i18n.labels.allDay;
@@ -268,20 +292,11 @@ function EventCalendarEvent<TData = unknown>({
   // never re-invokes the consumer's renderEvent per frame: a referentially
   // stable element lets React skip the custom subtree instead of flickering it.
   // The render fns are deps, so an inline arrow from the consumer defeats it.
+  const { renderAgendaEvent, renderEvent } = viewConfig;
   const customContent = useMemo(() => {
     const renderProps = { occurrence, segment, view, isDragging, isSelected };
-    return view === "agenda"
-      ? viewConfig.renderAgendaEvent?.(renderProps)
-      : viewConfig.renderEvent?.(renderProps);
-  }, [
-    occurrence,
-    segment,
-    view,
-    isDragging,
-    isSelected,
-    viewConfig.renderAgendaEvent,
-    viewConfig.renderEvent,
-  ]);
+    return view === "agenda" ? renderAgendaEvent?.(renderProps) : renderEvent?.(renderProps);
+  }, [occurrence, segment, view, isDragging, isSelected, renderAgendaEvent, renderEvent]);
   const content =
     children ?? customContent ?? (view === "agenda" ? agendaDefaultContent : defaultContent);
 
@@ -393,7 +408,7 @@ function EventCalendarEvent<TData = unknown>({
     "data-selected": isSelected || undefined,
     "data-dragging": isDragging || undefined,
     "data-preview": preview || undefined,
-    "data-past": occurrence.end.getTime() < Date.now() || undefined,
+    "data-past": isPast || undefined,
     title: preview || tooltipOn ? undefined : label,
     "aria-label":
       settings.i18n.functions.formatEventAriaLabel?.(
@@ -450,6 +465,9 @@ function EventCalendarEvent<TData = unknown>({
             // a flat tint reads darker on a dark surface, so lift it there
             "dark:bg-(--ec-event-color)/20 dark:hover:bg-(--ec-event-color)/30",
             "inset-ring inset-ring-(--ec-event-color)/15",
+            // inside the chip: at the first and the last hour the scroller
+            // would clip a ring around it
+            "focus-visible:ring-inset",
             "transition-[background-color,box-shadow] duration-150",
             "data-dragging:opacity-40",
             "data-selected:bg-(--ec-event-color)/30 data-selected:inset-ring-(--ec-event-color)/40",
@@ -499,6 +517,7 @@ export {
   EVENT_CALENDAR_COLORS,
   EVENT_CALENDAR_FADE_TRUNCATE,
   EVENT_CALENDAR_GHOST,
+  EVENT_CALENDAR_SCROLL_RING,
   EVENT_CALENDAR_SLOT_DRAFT,
   EventCalendarEvent,
   useEventCalendarEventChip,

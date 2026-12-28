@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useHydratedReducedMotion } from "../../../hooks/use-hydrated";
 import { EASE_OUT, SPRING_SWAP } from "../../../lib/ease";
 import { useMessages } from "../../../lib/i18n";
 import {
@@ -43,10 +44,11 @@ type PhraseProps = {
   shimmerDuration: number;
 };
 
-function CascadePhrase({ phrase, reduce, shimmerDuration }: PhraseProps) {
+function CascadePhrase({ phrase, shimmerDuration }: Omit<PhraseProps, "reduce">) {
+  const plain = useHydratedReducedMotion();
   const text = `${phrase}…`;
 
-  if (reduce) {
+  if (plain) {
     return (
       <span
         className={cn(

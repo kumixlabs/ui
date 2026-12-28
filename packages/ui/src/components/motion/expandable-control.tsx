@@ -202,7 +202,7 @@ export function ExpandableChip({
       <motion.div
         layout
         className={cn(
-          "border-border text-foreground has-[:focus-visible]:ring-ring inline-flex h-10 items-center overflow-hidden rounded-full border bg-transparent text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-inset",
+          "border-border text-foreground has-focus-visible:ring-ring inline-flex h-10 items-center overflow-hidden rounded-full border bg-transparent text-sm has-focus-visible:ring-2 has-focus-visible:ring-inset",
           className,
         )}
         style={{ borderRadius: 9999 }}
@@ -232,7 +232,13 @@ export function ExpandableChip({
           )}
           aria-hidden={!isExpanded}
           initial={false}
-          animate={reduce ? { opacity: isExpanded ? 1 : 0 } : isExpanded ? "visible" : "hidden"}
+          animate={
+            reduce
+              ? { opacity: isExpanded ? 1 : 0, filter: "blur(0px)" }
+              : isExpanded
+                ? "visible"
+                : "hidden"
+          }
           transition={transition}
         >
           <motion.button

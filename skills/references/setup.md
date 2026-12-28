@@ -20,26 +20,26 @@ Use `kumix-ui_get_package_info` for current version constraints.
 
 ## Feature peers
 
-| Feature                                        | Peers                                                                                         |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Data Grid                                      | `@tanstack/react-table` (v9), `@tanstack/react-virtual`                                       |
-| Cascader (virtualized)                         | `@tanstack/react-virtual`                                                                     |
-| Kanban, Sortable, Data Grid DnD                | `@dnd-kit/core`, `@dnd-kit/modifiers`, `@dnd-kit/sortable`, `@dnd-kit/utilities`, `react-dom` |
-| Calendar, Event Calendar, Gantt, Date Selector | `date-fns`, `@date-fns/tz`                                                                    |
-| Tree                                           | `@headless-tree/core`                                                                         |
-| Chart                                          | `recharts`                                                                                    |
-| Meta color hook                                | `next-themes`                                                                                 |
-| Message Scroller, Questionnaire                | `@shadcn/react`                                                                               |
-| Code Block (agents, reui)                      | `shiki`                                                                                       |
-| Command                                        | `cmdk`                                                                                        |
-| Carousel                                       | `embla-carousel-react`                                                                        |
-| Input OTP                                      | `input-otp`                                                                                   |
-| Calendar primitive                             | `react-day-picker`                                                                            |
-| Phone Input                                    | `react-phone-number-input`                                                                    |
-| Resizable                                      | `react-resizable-panels`                                                                      |
-| Motion Tooltip                                 | `@floating-ui/dom`                                                                            |
-| Motion QR Code                                 | `uqr`                                                                                         |
-| Motion + Agents                                | `motion`, `lenis`, `@paper-design/shaders-react`                                              |
+| Feature                                                               | Peers                                                                   |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Data Grid                                                             | `@tanstack/react-table` (v9)                                            |
+| Virtualized Cascader, Motion Table, Command Palette, Infinite Masonry | `@tanstack/react-virtual`                                               |
+| Kanban, Sortable                                                      | `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities`, `react-dom` |
+| Calendar, Event Calendar, Gantt, Date Selector                        | `date-fns`, `@date-fns/tz`                                              |
+| Tree                                                                  | `@headless-tree/core`                                                   |
+| Chart                                                                 | `recharts`                                                              |
+| Meta color hook                                                       | `next-themes`                                                           |
+| Message Scroller, Questionnaire                                       | `@shadcn/react`                                                         |
+| Code Block (agents, reui)                                             | `shiki`                                                                 |
+| Command                                                               | `cmdk`                                                                  |
+| Carousel                                                              | `embla-carousel-react`                                                  |
+| Input OTP                                                             | `input-otp`                                                             |
+| Calendar primitive                                                    | `react-day-picker`                                                      |
+| Phone Input                                                           | `react-phone-number-input`                                              |
+| Resizable                                                             | `react-resizable-panels`                                                |
+| Motion Tooltip                                                        | `@floating-ui/dom`                                                      |
+| Motion QR Code                                                        | `uqr`                                                                   |
+| Motion + Agents                                                       | `motion`, `lenis`, `@paper-design/shaders-react`                        |
 
 The package manifest marks 23 peers optional in `peerDependenciesMeta`, so a
 package manager will not warn about feature peers you did not install. Install

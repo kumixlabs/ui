@@ -380,8 +380,8 @@ export function useFilterReorderable(): boolean {
  *  reconciling against the query on every commit is hot-path work. */
 export interface FilterRowStateStore {
   subscribe: (listener: () => void) => () => void;
-  /** Bumped on every write. What a memo depends on, since the Sets are mutable. */
-  version: () => number;
+  /** The rules `has` holds: a new set after each change, so a memo reads it. */
+  touched: () => ReadonlySet<string>;
   /** Whether this rule has had a value committed to it by the user. */
   has: (id: string) => boolean;
   mark: (id: string) => void;
@@ -401,12 +401,11 @@ export interface FilterRowStateStore {
 }
 
 export function createFilterRowStateStore(): FilterRowStateStore {
-  const touched = new Set<string>();
+  // Replaced on each change, never changed in place: each read is a snapshot.
+  let touched: ReadonlySet<string> = new Set<string>();
   const pending = new Set<string>();
   const listeners = new Set<() => void>();
-  let version = 0;
   const notify = () => {
-    version += 1;
     for (const listener of listeners) listener();
   };
   return {
@@ -414,15 +413,18 @@ export function createFilterRowStateStore(): FilterRowStateStore {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    version: () => version,
+    touched: () => touched,
     has: (id) => touched.has(id),
     mark: (id) => {
       if (touched.has(id)) return;
-      touched.add(id);
+      touched = new Set(touched).add(id);
       notify();
     },
     unmark: (id) => {
-      if (!touched.delete(id)) return;
+      if (!touched.has(id)) return;
+      const next = new Set(touched);
+      next.delete(id);
+      touched = next;
       notify();
     },
     isPending: (id) => pending.has(id),
@@ -437,7 +439,7 @@ export function createFilterRowStateStore(): FilterRowStateStore {
     },
     reset: () => {
       if (touched.size === 0 && pending.size === 0) return;
-      touched.clear();
+      touched = new Set();
       pending.clear();
       notify();
     },

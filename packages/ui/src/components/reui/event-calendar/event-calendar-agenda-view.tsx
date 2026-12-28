@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { addDays, format } from "date-fns";
@@ -16,9 +16,14 @@ import {
   useEventCalendarSettings,
   useEventCalendarViewConfig,
 } from "./event-calendar";
-import { EventCalendarEvent } from "./event-calendar-event";
+import { EVENT_CALENDAR_SCROLL_RING, EventCalendarEvent } from "./event-calendar-event";
 import { getDayKey, getRangeKey, toZoned, zonedStartOfDay } from "./event-calendar-lib";
 import type { EventCalendarDateRange, EventCalendarSegment } from "./event-calendar-types";
+
+// The clock has no event to subscribe to, so the snapshot is read on every
+// render. Its server half names no day: the server marks none as today.
+const subscribeToClock = () => () => {};
+const noTodayKey = () => "";
 
 // The agenda window length is the agendaDayCount SETTING (the store derives
 // visibleRange from it); a per-view prop here would silently disagree.
@@ -59,8 +64,12 @@ function EventCalendarAgendaView({ className, render, ...props }: EventCalendarA
       return total > 0;
     });
 
-  const isToday = (day: Date) =>
-    getDayKey(day, settings.timeZone) === getDayKey(new Date(), settings.timeZone);
+  const todayKey = useSyncExternalStore(
+    subscribeToClock,
+    () => getDayKey(new Date(), settings.timeZone),
+    noTodayKey,
+  );
+  const isToday = (day: Date) => getDayKey(day, settings.timeZone) === todayKey;
 
   const native = viewConfig.scrollbars === "native";
 
@@ -156,7 +165,8 @@ function EventCalendarAgendaView({ className, render, ...props }: EventCalendarA
       locale: settings.locale,
     }),
     className: cn(
-      "flex min-h-0 flex-1 flex-col overflow-hidden border-t",
+      "relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-b-[inherit] border-t",
+      EVENT_CALENDAR_SCROLL_RING,
       viewConfig.classNames?.agendaView,
       className,
     ),
@@ -164,12 +174,14 @@ function EventCalendarAgendaView({ className, render, ...props }: EventCalendarA
       <div
         data-slot="scroll-area-viewport"
         data-ec-native-scroll=""
-        className="h-full overflow-y-auto"
+        className="h-full overflow-y-auto outline-none"
       >
         {body}
       </div>
     ) : (
-      <ScrollArea className="h-full">{body}</ScrollArea>
+      <ScrollArea className="h-full rounded-[inherit] *:data-[slot=scroll-area-viewport]:focus-visible:ring-0 *:data-[slot=scroll-area-viewport]:focus-visible:outline-none">
+        {body}
+      </ScrollArea>
     ),
   };
 

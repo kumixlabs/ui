@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { format } from "date-fns";
@@ -19,17 +19,16 @@ import {
 } from "../../ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "../../ui/popover";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../../ui/tooltip";
-import {
-  useGanttNavigation,
-  useGanttScale,
-  useGanttSelector,
-  useGanttSettings,
-  useGanttViewConfig,
-} from "./gantt";
+import { useGanttNavigation, useGanttScale, useGanttSettings, useGanttViewConfig } from "./gantt";
 import { toZoned } from "./gantt-lib";
 import type { GanttScale } from "./gantt-types";
 
 const GANTT_SCALES: GanttScale[] = ["day", "week", "month", "quarter", "year"];
+
+// The clock has no event to subscribe to, so the snapshot is read on every
+// render.
+const subscribeToClock = () => () => {};
+const noTooltip = () => "";
 
 /** Configured nav button variant/size (viewConfig.navButtonVariant/Size). */
 function useNavButtonProps(): {
@@ -80,11 +79,15 @@ function GanttNavToday({ className, render, children, tooltip, ...props }: NavBu
   const settings = useGanttSettings();
   const nav = useNavButtonProps();
   // zoned: a system-zone new Date() can name a different day than Today opens.
-  // A selector re-reads the clock on every render, compiled or not.
-  const defaultTooltip = useGanttSelector(() =>
-    format(toZoned(new Date(), settings.timeZone), settings.i18n.formats.dayTitle, {
-      locale: settings.locale,
-    }),
+  // A snapshot re-reads the clock on every render, compiled or not; its
+  // server half is empty, so the server reads no clock.
+  const defaultTooltip = useSyncExternalStore(
+    subscribeToClock,
+    () =>
+      format(toZoned(new Date(), settings.timeZone), settings.i18n.formats.dayTitle, {
+        locale: settings.locale,
+      }),
+    noTooltip,
   );
   return (
     <NavTooltip content={tooltip === undefined ? defaultTooltip : tooltip}>
@@ -234,6 +237,7 @@ function GanttScaleSwitcher({
                   data-slot="gantt-scale-switcher"
                   aria-label={labels.selectView}
                   className={cn("gap-1", className)}
+                  render={render}
                 />
               }
             />

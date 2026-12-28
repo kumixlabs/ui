@@ -3,6 +3,11 @@
 import type { ReactNode } from "react";
 import type { ShikiTransformer } from "shiki";
 
+// `process` for the type checker only: a Vite app has no Node types, and
+// every bundler (Vite in dev and build, Next, webpack) replaces
+// process.env.NODE_ENV before a browser runs it.
+declare const process: { env: { NODE_ENV?: string } };
+
 /**
  * One themed slice of a line. `color`/`colorDark` emit as `--cb-c`/`--cb-cd`
  * custom properties, so one rule pair on the `<pre>` theme-switches the whole
@@ -277,7 +282,7 @@ export function buildWordDecorations(
     let high = lineStarts.length - 1;
     while (low < high) {
       const mid = Math.ceil((low + high) / 2);
-      if (lineStarts[mid] <= offset) low = mid;
+      if (lineStarts[mid]! <= offset) low = mid;
       else high = mid - 1;
     }
     return low + 1;
@@ -436,7 +441,7 @@ export function markdownFences(markdown: string): CodeBlockMarkdownPart[] {
     if (fence && !inFence) {
       flushText();
       inFence = true;
-      opener = fence[1];
+      opener = fence[1]!;
       language = fence[2] || undefined;
       continue;
     }
@@ -444,8 +449,8 @@ export function markdownFences(markdown: string): CodeBlockMarkdownPart[] {
     if (
       fence &&
       inFence &&
-      fence[1][0] === opener[0] &&
-      fence[1].length >= opener.length &&
+      fence[1]![0] === opener[0] &&
+      fence[1]!.length >= opener.length &&
       !fence[2]
     ) {
       flushCode(false);
@@ -531,7 +536,7 @@ async function ensureTheme(
     );
   }
   if (loadedThemes.has(resolved)) return resolved;
-  await highlighter.loadTheme(await codeBlockThemes[resolved]());
+  await highlighter.loadTheme(await codeBlockThemes[resolved]!());
   loadedThemes.add(resolved);
   return resolved;
 }
@@ -677,8 +682,8 @@ function sameLine(a: CodeBlockLine, b: CodeBlockLine): boolean {
     return false;
   }
   for (let index = 0; index < a.tokens.length; index += 1) {
-    const left = a.tokens[index];
-    const right = b.tokens[index];
+    const left = a.tokens[index]!;
+    const right = b.tokens[index]!;
     if (
       left.content !== right.content ||
       left.color !== right.color ||
@@ -704,7 +709,7 @@ function reuseUnchangedLines(key: string, next: CodeBlockLine[]): CodeBlockLine[
   if (previous) {
     for (let index = 0; index < next.length; index += 1) {
       const before = previous[index];
-      if (before && sameLine(before, next[index])) next[index] = before;
+      if (before && sameLine(before, next[index]!)) next[index] = before;
     }
   }
 
@@ -792,6 +797,9 @@ export async function highlightCode(
       themes: { light, dark },
       defaultColor: "light",
       cssVariablePrefix: "--shiki-",
+      /* shiki gives a line 500ms, which counts the grammar's first compile: in
+         Safari the first lines ran out of it and came back half-colored. */
+      tokenizeTimeLimit: 5000,
       decorations: buildWordDecorations(source, options.highlightedWords),
       ...(options.transformers?.length ? { transformers: options.transformers } : {}),
     }) as HastNode;
@@ -902,7 +910,7 @@ const ansiVar = (slot: number, fallback: string) =>
 
 /** xterm 256-colour index to hex, computed rather than tabled. */
 function ansi256(index: number): string {
-  if (index < 16) return ANSI_DARK[index];
+  if (index < 16) return ANSI_DARK[index]!;
   if (index >= 232) {
     const v = 8 + (index - 232) * 10;
     const h = v.toString(16).padStart(2, "0");
@@ -910,17 +918,20 @@ function ansi256(index: number): string {
   }
   const cube = [0, 95, 135, 175, 215, 255];
   const n = index - 16;
-  const to = (v: number) => cube[v].toString(16).padStart(2, "0");
+  const to = (v: number) => cube[v]!.toString(16).padStart(2, "0");
   return `#${to(Math.floor(n / 36))}${to(Math.floor(n / 6) % 6)}${to(n % 6)}`;
 }
 
-// biome-ignore lint/suspicious/noControlCharactersInRegex: <>
-const SGR_RE = /\x1b\[([0-9;]*)m/g;
+// The terminal's escape and bell, by name: a regex literal holds no control character.
+const ESC = "\u001b";
+const BEL = "\u0007";
+const SGR_RE = new RegExp(`${ESC}\\[([0-9;]*)m`, "g");
 /* Everything except SGR (the trailing `m`), which the tokenizer consumes -
    this regex once matched SGR too and silently stripped every colour. */
-const OTHER_ESCAPES_RE =
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: <>
-  /\x1b(?:\[(?![0-9;]*m)[0-9;?]*[A-Za-z]|\][^\x07]*(?:\x07|\x1b\\)|[()][0-9A-B])/g;
+const OTHER_ESCAPES_RE = new RegExp(
+  `${ESC}(?:\\[(?![0-9;]*m)[0-9;?]*[A-Za-z]|\\][^${BEL}]*(?:${BEL}|${ESC}\\\\)|[()][0-9A-B])`,
+  "g",
+);
 
 type AnsiStyle = {
   color?: string;
@@ -965,16 +976,14 @@ export function ansiToLines(text: string, startLine = 1): CodeBlockLine[] {
     };
 
     SGR_RE.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    // biome-ignore lint/suspicious/noAssignInExpressions: <>
-    while ((match = SGR_RE.exec(raw))) {
+    for (const match of raw.matchAll(SGR_RE)) {
       flush(raw.slice(last, match.index));
       plain += raw.slice(last, match.index);
       last = match.index + match[0].length;
 
       const params = (match[1] || "0").split(";").map(Number);
       for (let i = 0; i < params.length; i += 1) {
-        const code = params[i];
+        const code = params[i]!;
         if (code === 0) {
           delete style.color;
           delete style.colorDark;
@@ -989,11 +998,11 @@ export function ansiToLines(text: string, startLine = 1): CodeBlockLine[] {
           delete style.color;
           delete style.colorDark;
         } else if (code >= 30 && code <= 37) {
-          style.color = ansiVar(code - 30, ANSI_LIGHT[code - 30]);
-          style.colorDark = ansiVar(code - 30, ANSI_DARK[code - 30]);
+          style.color = ansiVar(code - 30, ANSI_LIGHT[code - 30]!);
+          style.colorDark = ansiVar(code - 30, ANSI_DARK[code - 30]!);
         } else if (code >= 90 && code <= 97) {
-          style.color = ansiVar(code - 82, ANSI_LIGHT[code - 82]);
-          style.colorDark = ansiVar(code - 82, ANSI_DARK[code - 82]);
+          style.color = ansiVar(code - 82, ANSI_LIGHT[code - 82]!);
+          style.colorDark = ansiVar(code - 82, ANSI_DARK[code - 82]!);
         } else if (code === 38 && params[i + 1] === 5) {
           const hex = ansi256(params[i + 2] ?? 0);
           style.color = style.colorDark = hex;
@@ -1042,29 +1051,70 @@ export function parseUnifiedDiff(patch: string): CodeBlockPatchFile[] {
   let current: CodeBlockPatchFile | null = null;
   let oldNumber = 0;
   let newNumber = 0;
+  /* The rows the hunk being read still owes each side, by its header (a
+     count left out is 1). */
+  let oldLeft = 0;
+  let newLeft = 0;
   let width = 4;
 
-  const push = (text: string, state: CodeBlockLineState | undefined, gutter: string) => {
+  const push = (
+    text: string,
+    state: CodeBlockLineState | undefined,
+    gutter: string,
+    tokens: CodeBlockToken[] = [{ content: text }],
+  ) => {
     if (!current) return;
     current.lines.push({
       number: current.lines.length + 1,
       text,
-      tokens: [{ content: text }],
+      tokens,
       state,
       gutter,
     });
   };
   const pad = (value: number | null) => (value === null ? "" : String(value)).padStart(width);
+  const row = (raw: string) => {
+    if (!current) return;
+    if (raw.startsWith("+")) {
+      push(raw.slice(1), { diff: "add" }, `${pad(null)} ${pad(newNumber)}`);
+      newNumber += 1;
+      newLeft -= 1;
+      current.added += 1;
+    } else if (raw.startsWith("-")) {
+      push(raw.slice(1), { diff: "remove" }, `${pad(oldNumber)} ${pad(null)}`);
+      oldNumber += 1;
+      oldLeft -= 1;
+      current.removed += 1;
+    } else {
+      push(raw.slice(1), undefined, `${pad(oldNumber)} ${pad(newNumber)}`);
+      oldNumber += 1;
+      newNumber += 1;
+      oldLeft -= 1;
+      newLeft -= 1;
+    }
+  };
 
   for (const raw of normalizeCode(patch).split("\n")) {
+    /* A row the hunk still owes is read by its first character, so a removed
+       `-- comment` or an added `++x` is a row, never a header; a blank one is
+       a context line whose space an editor trimmed. */
+    const owed =
+      raw === "" ? oldLeft > 0 && newLeft > 0 : (oldLeft > 0 || newLeft > 0) && /^[-+ ]/.test(raw);
+    if (current && owed) {
+      row(raw);
+      continue;
+    }
+
     const fileHeader = raw.match(/^diff --git a\/(.+) b\/(.+)$/);
     const plusHeader = raw.match(/^\+\+\+ (?:b\/)?(.+)$/);
     if (fileHeader || plusHeader) {
-      const name = fileHeader ? fileHeader[2] : plusHeader![1];
+      const name = fileHeader ? fileHeader[2]! : plusHeader![1]!;
       if (name !== "/dev/null" && (!current || current.file !== name)) {
         current = { file: name, lines: [], added: 0, removed: 0, hunks: [] };
         files.push(current);
       }
+      oldLeft = 0;
+      newLeft = 0;
       continue;
     }
     if (
@@ -1077,35 +1127,40 @@ export function parseUnifiedDiff(patch: string): CodeBlockPatchFile[] {
     if (hunk && current) {
       oldNumber = Number(hunk[1]);
       newNumber = Number(hunk[3]);
+      oldLeft = Number(hunk[2] ?? 1);
+      newLeft = Number(hunk[4] ?? 1);
       width = Math.max(
         String(oldNumber + Number(hunk[2] ?? 0)).length,
         String(newNumber + Number(hunk[4] ?? 0)).length,
         2,
       );
       current.hunks.push({ header: raw, at: current.lines.length + 1 });
+      /* The whole header: the ranges mark the row as a hunk, so the
+         enclosing declaration git puts after them (muted) never reads as a
+         line of code. */
+      const context = hunk[5]!;
+      const ranges = raw.slice(0, raw.length - context.length);
       push(
-        hunk[5].trim() || raw,
+        raw,
         { level: "info" },
         `${"·".padStart(width)} ${"·".padStart(width)}`,
+        context.trim()
+          ? [
+              { content: ranges },
+              {
+                content: context,
+                color: "var(--muted-foreground)",
+                colorDark: "var(--muted-foreground)",
+              },
+            ]
+          : [{ content: raw }],
       );
       continue;
     }
-    if (!current || (!raw && files.length === 0)) continue;
-
-    if (raw.startsWith("+")) {
-      push(raw.slice(1), { diff: "add" }, `${pad(null)} ${pad(newNumber)}`);
-      newNumber += 1;
-      current.added += 1;
-    } else if (raw.startsWith("-")) {
-      push(raw.slice(1), { diff: "remove" }, `${pad(oldNumber)} ${pad(null)}`);
-      oldNumber += 1;
-      current.removed += 1;
-    } else if (raw.startsWith(" ") || raw === "") {
-      if (current.lines.length === 0 && raw === "") continue;
-      push(raw.slice(1), undefined, `${pad(oldNumber)} ${pad(newNumber)}`);
-      oldNumber += 1;
-      newNumber += 1;
-    }
+    /* Past its hunk's rows a blank line is the patch's last newline or a gap
+       between files, never a line of its own; a row its header counted too
+       few of still shows. */
+    if (/^[-+ ]/.test(raw)) row(raw);
   }
 
   return files;

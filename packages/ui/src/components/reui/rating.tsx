@@ -104,6 +104,7 @@ function Rating({
   };
 
   const renderStars = () => {
+    const Star = editable ? "button" : "div";
     const stars = [];
 
     for (let i = 1; i <= maxRating; i++) {
@@ -112,22 +113,19 @@ function Rating({
       const fillPercentage = partiallyFilled ? (displayRating - (i - 1)) * 100 : 0;
 
       stars.push(
-        <div
+        <Star
           key={i}
-          role={editable ? "button" : undefined}
-          tabIndex={editable ? 0 : undefined}
-          className={cn("relative", editable && "cursor-pointer")}
+          {...(editable && {
+            type: "button" as const,
+            "aria-label": `${i} / ${maxRating}`,
+            "aria-pressed": i === rating,
+          })}
+          className={cn(
+            "relative",
+            editable &&
+              "focus-visible:ring-ring/50 cursor-pointer rounded-sm outline-none focus-visible:ring-3",
+          )}
           onClick={() => handleStarClick(i)}
-          onKeyDown={
-            editable
-              ? (e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleStarClick(i);
-                  }
-                }
-              : undefined
-          }
           onMouseEnter={() => handleStarMouseEnter(i)}
           onMouseLeave={handleStarMouseLeave}
         >
@@ -149,7 +147,7 @@ function Rating({
               className={cn(starVariants({ size }), "fill-yellow-400 text-yellow-400")}
             />
           </div>
-        </div>,
+        </Star>,
       );
     }
 
@@ -157,7 +155,12 @@ function Rating({
   };
 
   return (
-    <div data-slot="rating" className={cn(ratingVariants({ size }), className)} {...props}>
+    <div
+      data-slot="rating"
+      role={editable ? "group" : undefined}
+      className={cn(ratingVariants({ size }), className)}
+      {...props}
+    >
       <div className="flex items-center">{renderStars()}</div>
       {showValue && (
         <span data-slot="rating-value" className={cn(valueVariants({ size }), starClassName)}>

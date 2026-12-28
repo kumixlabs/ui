@@ -4,6 +4,7 @@ import { useId } from "react";
 import { AnimatePresence, cubicBezier, motion, type Transition } from "motion/react";
 
 import { cn } from "@kumix/utils";
+import { useHydratedReducedMotion } from "../../../hooks/use-hydrated";
 import { EASE_IN, EASE_IN_OUT, EASE_OUT } from "../../../lib/ease";
 import { EXIT, formatShort, PRIMARY_TEXT, PULSE, SWAP } from "../casino/game-parts";
 import {
@@ -110,6 +111,7 @@ function Stage({
   text,
 }: StageProps) {
   const id = `crash-balloon-${useId().replace(/:/g, "")}`;
+  const hideLandmarks = useHydratedReducedMotion();
   const m = growth(t);
   // Everything that scrolls derives from ln(m), so a skip just scrolls faster.
   const climb = PX * Math.log(m);
@@ -181,7 +183,7 @@ function Stage({
           />
         </g>
 
-        {reduce ? null : <Landmarks t={t} at={at} />}
+        {hideLandmarks ? null : <Landmarks t={t} at={at} />}
       </g>
 
       {/* Ties the balloon to its reading on the tape once it holds altitude. */}

@@ -3,7 +3,6 @@
 import { type CSSProperties, useEffect, useMemo, useRef } from "react";
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { addDays, addMinutes } from "date-fns";
 
 import { cn } from "@kumix/utils";
 import { ScrollArea } from "../../ui/scroll-area";
@@ -19,17 +18,20 @@ import {
 import { useEventCalendarGestures, wasRecentChipPress, wasRecentDrag } from "./event-calendar-dnd";
 import {
   EVENT_CALENDAR_GHOST,
+  EVENT_CALENDAR_SCROLL_RING,
   EVENT_CALENDAR_SLOT_DRAFT,
   EventCalendarEvent,
 } from "./event-calendar-event";
 import {
   flattenResources,
+  getClockSlot,
+  getClockWindow,
   getDayKey,
-  getDayTotalMinutes,
   packTimedSegments,
   resolveOffDay,
   snapMinutes,
   toZoned,
+  zonedNextDay,
   zonedStartOfDay,
 } from "./event-calendar-lib";
 import {
@@ -84,6 +86,7 @@ function EventCalendarResourceView({
 
   // Initial scroll + api.scrollToTime (same contract as the time grid)
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Measure the viewport again when rows or scrollbars change.
   useEffect(() => {
     if (!contained) return;
     const el = scrollRef.current;
@@ -128,7 +131,17 @@ function EventCalendarResourceView({
       instance.internals.registerScrollHandler(null);
       gutterObserver?.disconnect();
     };
-  }, [contained, instance, settings.timeZone, startHour, interval, viewConfig.scrollToHour]);
+  }, [
+    contained,
+    instance,
+    settings.timeZone,
+    startHour,
+    interval,
+    viewConfig.scrollToHour,
+    // scrollbars custom<->native swaps the scroller DOM: re-bind the
+    // viewport, the scroll wiring, and the measured --ec-scrollbar-w
+    viewConfig.scrollbars,
+  ]);
 
   const slots = useMemo(() => {
     const result: number[] = [];
@@ -188,7 +201,7 @@ function EventCalendarResourceView({
     "data-view": "resource",
     className: cn(
       "flex flex-col border-t",
-      contained && "min-h-0 flex-1 overflow-hidden",
+      contained && "min-h-0 flex-1 overflow-hidden rounded-b-[inherit]",
       viewConfig.classNames?.timeGrid,
       className,
     ),
@@ -261,17 +274,25 @@ function EventCalendarResourceView({
           </div>
         )}
         {contained ? (
-          <div ref={scrollRef} className="min-h-0 flex-1">
+          <div
+            ref={scrollRef}
+            className={cn(
+              "relative min-h-0 flex-1 rounded-b-[inherit]",
+              EVENT_CALENDAR_SCROLL_RING,
+            )}
+          >
             {viewConfig.scrollbars === "native" ? (
               <div
                 data-slot="scroll-area-viewport"
                 data-ec-native-scroll=""
-                className="h-full overflow-y-auto"
+                className="h-full overflow-y-auto outline-none"
               >
                 {track}
               </div>
             ) : (
-              <ScrollArea className="h-full">{track}</ScrollArea>
+              <ScrollArea className="h-full rounded-[inherit] *:data-[slot=scroll-area-viewport]:focus-visible:ring-0 *:data-[slot=scroll-area-viewport]:focus-visible:outline-none">
+                {track}
+              </ScrollArea>
             )}
           </div>
         ) : (
@@ -308,7 +329,7 @@ function EventCalendarResourceAllDayCell({
     (segment) => segment.occurrence.event.resourceId === resource.id,
   );
   const dayStart = zonedStartOfDay(day, settings.timeZone);
-  const dayEnd = addDays(toZoned(dayStart, settings.timeZone), 1);
+  const dayEnd = zonedNextDay(dayStart, settings.timeZone);
   const isOff = resolveOffDay(
     day,
     settings.timeZone,
@@ -337,7 +358,7 @@ function EventCalendarResourceAllDayCell({
     return draft.start < dayEnd && draft.end > dayStart;
   });
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: pointer/gesture surface; keyboard via toolbar
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Pointer surface; keyboard actions live on the controls.
     <div
       data-slot="event-calendar-all-day-cell"
       // data-ec-day makes this a DnD day target: without it collectSurface()
@@ -438,9 +459,8 @@ function EventCalendarResourceColumn({
 
   const timeZone = settings.timeZone;
   const dayStart = zonedStartOfDay(day, timeZone);
-  const totalMinutes = getDayTotalMinutes(day, timeZone);
   const boundsStartMin = startHour * 60;
-  const boundsEndMin = Math.min(endHour * 60, totalMinutes);
+  const boundsEndMin = Math.min(endHour * 60, 1440);
   const boundsMinutes = Math.max(60, boundsEndMin - boundsStartMin);
 
   // Filter this resource's timed segments and repack per column.
@@ -481,11 +501,14 @@ function EventCalendarResourceColumn({
       // resource - otherwise the resize ghost is filtered out of every column.
       const targetResourceId = drag.proposedResourceId ?? drag.occurrence.event.resourceId;
       if (targetResourceId !== resource.id) return null;
-      const from = Math.max(
-        (drag.proposedStart.getTime() - dayStart.getTime()) / 60000,
-        boundsStartMin,
+      const [startMin, endMin] = getClockWindow(
+        drag.proposedStart,
+        drag.proposedEnd,
+        day,
+        timeZone,
       );
-      const to = Math.min((drag.proposedEnd.getTime() - dayStart.getTime()) / 60000, boundsEndMin);
+      const from = Math.max(startMin, boundsStartMin);
+      const to = Math.min(endMin, boundsEndMin);
       if (to <= from) return null;
       return {
         window: [from, to] as [number, number],
@@ -538,8 +561,9 @@ function EventCalendarResourceColumn({
       if (!draft || draft.allDay || draft.resourceId !== resource.id) {
         return null;
       }
-      const from = Math.max((draft.start.getTime() - dayStart.getTime()) / 60000, boundsStartMin);
-      const to = Math.min((draft.end.getTime() - dayStart.getTime()) / 60000, boundsEndMin);
+      const [startMin, endMin] = getClockWindow(draft.start, draft.end, day, timeZone);
+      const from = Math.max(startMin, boundsStartMin);
+      const to = Math.min(endMin, boundsEndMin);
       return to > from ? [from, to] : null;
     },
     {
@@ -548,7 +572,7 @@ function EventCalendarResourceColumn({
   );
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: pointer/gesture surface; keyboard via toolbar
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Pointer surface; keyboard actions live on the controls.
     <div
       data-slot="event-calendar-day-column"
       data-today={isToday || undefined}
@@ -588,10 +612,16 @@ function EventCalendarResourceColumn({
           Math.max(minutes, boundsStartMin),
           boundsEndMin - settings.slotDuration,
         );
+        const { start, end } = getClockSlot(
+          day,
+          clamped,
+          clamped + settings.slotDuration,
+          timeZone,
+        );
         settings.onSlotClick?.(
           {
-            date: addMinutes(dayStart, clamped),
-            end: addMinutes(dayStart, clamped + settings.slotDuration),
+            date: start,
+            end,
             allDay: false,
             view: "resource",
             resourceId: resource.id,

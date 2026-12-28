@@ -9,6 +9,11 @@ import type {
   CascaderSelectable,
 } from "./cascader-types";
 
+// `process` for the type checker only: a Vite app has no Node types, and
+// every bundler (Vite in dev and build, Next, webpack) replaces
+// process.env.NODE_ENV before a browser runs it.
+declare const process: { env: { NODE_ENV?: string } };
+
 /** Root level key in `childrenOf`. NUL-prefixed so no real value collides. */
 export const CASCADER_ROOT_KEY = "\u0000root";
 
@@ -122,8 +127,8 @@ export function getCascaderTabTarget(
 
   if (backwards) {
     for (let i = stops.length - 1; i >= 0; i -= 1) {
-      const position = from.compareDocumentPosition(stops[i]);
-      if (position & Node.DOCUMENT_POSITION_PRECEDING) return stops[i];
+      const position = from.compareDocumentPosition(stops[i]!);
+      if (position & Node.DOCUMENT_POSITION_PRECEDING) return stops[i]!;
     }
     return null;
   }
@@ -620,7 +625,7 @@ export function flattenCascaderTree<T>(
       : nodes;
     const setSize = items.length;
     for (let i = 0; i < items.length; i += 1) {
-      const node = items[i];
+      const node = items[i]!;
       if (isCascaderMoreNode(node)) {
         rows.push({
           node,

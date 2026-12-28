@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AnimatePresence,
   type HTMLMotionProps,
@@ -194,11 +194,19 @@ export function ActionSwapText({
 }: ActionSwapTextProps) {
   const reduce = useReducedMotion();
 
-  // Cascade needs a plain string to split into letters; non-string content
-  // and reduced motion fall back to the closest single-element animation.
   const label = typeof children === "string" ? children : null;
-  const cascade = animation === "cascade" && label !== null && !reduce;
   const coreAnimation: CoreAnimation = animation === "cascade" ? "roll" : animation;
+  // Letters skip their entrance only in the first render. initial={false} on
+  // AnimatePresence would also block it when the first label comes back after
+  // some letters finished their exit, and motion before 13.4.4 then leaves
+  // those letters blank.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  // Cascade needs a plain string to split into letters; non-string content
+  // and reduced motion fall back to the closest single-element animation. The
+  // server can't know the motion setting, so reduced motion waits for mount
+  // to keep the first render the same as the server's.
+  const cascade = animation === "cascade" && label !== null && !(reduce && mounted);
 
   return (
     <span
@@ -224,7 +232,7 @@ export function ActionSwapText({
         <>
           {/* Letters are decorative fragments; readers get the whole label. */}
           <span className="sr-only">{label}</span>
-          <AnimatePresence initial={false}>
+          <AnimatePresence>
             <motion.span
               key={`cascade-${value}`}
               aria-hidden
@@ -240,7 +248,7 @@ export function ActionSwapText({
                   variants={CASCADE_LETTER_VARIANTS}
                   // Own states: a label that swaps away and straight back
                   // re-enters mid-exit, and only owned targets are restored.
-                  initial="initial"
+                  initial={mounted ? "initial" : false}
                   animate="animate"
                   exit="exit"
                   className="inline-block whitespace-pre will-change-[opacity,filter,transform]"

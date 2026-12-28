@@ -178,7 +178,7 @@ export function CardFolder({
       data-open={isOpen ? "true" : "false"}
       data-details-visible={areDetailsVisible ? "true" : "false"}
       className={cn(
-        "relative aspect-[1029/592] w-96 max-w-full select-none [perspective:1200px]",
+        "relative aspect-1029/592 w-96 max-w-full select-none perspective-[1200px]",
         className,
       )}
     >
@@ -198,8 +198,10 @@ export function CardFolder({
           initial={false}
           animate={reduce ? { opacity: isOpen ? 0 : 1 } : undefined}
           transition={PURSE_REDUCED_TRANSITION}
-          style={reduce ? undefined : { opacity: purseOpacity, transform: backTransform }}
-          className="border-foreground/10 bg-background absolute inset-x-0 top-[10%] bottom-0 [transform-origin:center_bottom] rounded-2xl border"
+          style={
+            reduce ? { transform: "none" } : { opacity: purseOpacity, transform: backTransform }
+          }
+          className="border-foreground/10 bg-background absolute inset-x-0 top-[10%] bottom-0 origin-[center_bottom] rounded-2xl border"
         />
 
         <motion.span
@@ -208,7 +210,7 @@ export function CardFolder({
           animate={reduce ? { transform: "translateY(0%) scale(1)" } : undefined}
           style={reduce ? undefined : { transform: cardTransform }}
           className={cn(
-            "border-foreground/10 bg-background absolute top-0 right-[4.7%] left-[4.7%] z-10 aspect-[1.586/1] [transform-origin:center_bottom] overflow-hidden rounded-xl border will-change-transform",
+            "border-foreground/10 bg-background absolute top-0 right-[4.7%] left-[4.7%] z-10 aspect-[1.586/1] origin-[center_bottom] overflow-hidden rounded-xl border will-change-transform",
             cardClassName,
           )}
         >
@@ -222,8 +224,10 @@ export function CardFolder({
         initial={false}
         animate={reduce ? { opacity: isOpen ? 0 : 1 } : undefined}
         transition={PURSE_REDUCED_TRANSITION}
-        style={reduce ? undefined : { opacity: purseOpacity, transform: frontTransform }}
-        className="pointer-events-none absolute inset-x-0 top-1/2 bottom-0 z-20 [transform-origin:center_bottom] [backface-visibility:hidden]"
+        style={
+          reduce ? { transform: "none" } : { opacity: purseOpacity, transform: frontTransform }
+        }
+        className="pointer-events-none absolute inset-x-0 top-1/2 bottom-0 z-20 origin-[center_bottom] backface-hidden"
       >
         <svg
           aria-hidden="true"

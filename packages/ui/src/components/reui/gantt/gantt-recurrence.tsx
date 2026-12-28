@@ -97,7 +97,7 @@ function parseRRuleDate(value: string, timeZone?: string): Date {
   // local-zone parsing would shift the series end per visitor machine.
   const date =
     !z && timeZone
-      ? new TZDate(+y, +m - 1, +d, +hh, +mm, +ss, timeZone)
+      ? new TZDate(+y!, +m! - 1, +d!, +hh, +mm, +ss, timeZone)
       : new Date(`${y}-${m}-${d}T${hh}:${mm}:${ss}${z ? "Z" : ""}`);
   if (Number.isNaN(date.getTime())) {
     throw new GanttRecurrenceError(`UNTIL=${value}`);
