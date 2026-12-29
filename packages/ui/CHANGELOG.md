@@ -1,5 +1,11 @@
 # @kumix/ui
 
+## 0.12.0
+
+### Minor Changes
+
+- [`f252305`](https://github.com/kumixlabs/ui/commit/f2523050796d61bc67b3deabad46774c435eb18f) Thanks [@lukmanaviccena](https://github.com/lukmanaviccena)! - Add `ArcDock` at `@kumix/ui/motion/arc-dock`. Improve keyboard focus in popovers, dropdowns, listboxes and date range pickers. Keep nested menus and tooltips above popovers and fix disappearing letters in `ReasoningText`.
+
 ## 0.11.0
 
 ### Minor Changes
