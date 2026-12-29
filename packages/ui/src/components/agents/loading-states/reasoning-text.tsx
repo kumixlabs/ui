@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 
 import { cn } from "@kumix/utils";
 import { useHydratedReducedMotion } from "../../../hooks/use-hydrated";
@@ -17,7 +17,9 @@ import { Loader } from "../../motion/loader";
 import { TextScramble } from "../../motion/text-scramble";
 import { type LoadingStatesMessages, loadingStatesMessages } from "./messages";
 
+const MIN_INTERVAL = 600;
 const CASCADE_STAGGER = 0.025;
+const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter() : null;
 
 export type ReasoningTextVariant = "cascade" | "swap" | "scramble";
 
@@ -26,7 +28,7 @@ export interface ReasoningTextProps {
   phrases?: string[];
   /** Animation used when the active phrase changes. */
   variant?: ReasoningTextVariant;
-  /** Milliseconds each phrase remains visible. */
+  /** Milliseconds each phrase remains visible, at least 600. */
   interval?: number;
   /** Seconds taken for one shimmer pass. */
   shimmerDuration?: number;
@@ -44,9 +46,29 @@ type PhraseProps = {
   shimmerDuration: number;
 };
 
-function CascadePhrase({ phrase, shimmerDuration }: Omit<PhraseProps, "reduce">) {
+const CASCADE_VARIANTS: Variants = {
+  initial: { opacity: 0, y: "100%" },
+  animate: (delay: number) => ({
+    opacity: 1,
+    y: "0%",
+    transition: { ...SPRING_SWAP, delay },
+  }),
+  exit: (delay: number) => ({
+    opacity: 0,
+    y: "-100%",
+    transition: { duration: 0.14, ease: EASE_OUT, delay: delay * 0.45 },
+  }),
+};
+
+function CascadePhrase({
+  phrase,
+  interval,
+  shimmerDuration,
+}: Omit<PhraseProps, "reduce"> & { interval: number }) {
   const plain = useHydratedReducedMotion();
-  const text = `${phrase}…`;
+  // A phrase can return before its previous exit finishes.
+  const [shown, setShown] = useState({ id: 0, phrase });
+  if (shown.phrase !== phrase) setShown({ id: shown.id + 1, phrase });
 
   if (plain) {
     return (
@@ -57,51 +79,37 @@ function CascadePhrase({ phrase, shimmerDuration }: Omit<PhraseProps, "reduce">)
         )}
         style={textShimmerStyle(shimmerDuration)}
       >
-        {text}
+        {phrase}…
       </span>
     );
   }
 
+  const text = `${phrase}…`;
+  const characters = segmenter
+    ? Array.from(segmenter.segment(text), ({ segment }) => segment)
+    : Array.from(text);
+  // A long phrase tightens its stagger, so the last letter starts by the
+  // middle of the interval and the whole phrase can be read before it goes.
+  const stagger = Math.min(CASCADE_STAGGER, interval / 2000 / characters.length);
   // The letters land plain; one highlight layer over the whole phrase carries
   // the shimmer, so it sweeps across instead of every letter pulsing at once.
   // It fades in as the last letter settles.
-  const settle = text.length * CASCADE_STAGGER + 0.2;
+  const settle = characters.length * stagger + 0.2;
 
   return (
     <AnimatePresence initial={false}>
       <motion.span
-        key={phrase}
+        key={shown.id}
         className="relative col-start-1 row-start-1 inline-block justify-self-start whitespace-pre [font-kerning:none] [font-variant-ligatures:none]"
         initial="initial"
         animate="animate"
         exit="exit"
       >
-        {text.split("").map((character, characterIndex) => (
+        {characters.map((character, characterIndex) => (
           <motion.span
             key={characterIndex}
-            custom={characterIndex * CASCADE_STAGGER}
-            // Own states: a phrase that cycles back re-enters mid-exit, and
-            // only owned targets are restored.
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            variants={{
-              initial: { opacity: 0, y: "100%" },
-              animate: (delay: number) => ({
-                opacity: 1,
-                y: "0%",
-                transition: { ...SPRING_SWAP, delay },
-              }),
-              exit: (delay: number) => ({
-                opacity: 0,
-                y: "-100%",
-                transition: {
-                  duration: 0.14,
-                  ease: EASE_OUT,
-                  delay: delay * 0.45,
-                },
-              }),
-            }}
+            custom={characterIndex * stagger}
+            variants={CASCADE_VARIANTS}
             className="text-muted-foreground inline-block whitespace-pre will-change-[opacity,transform]"
           >
             {character}
@@ -188,19 +196,17 @@ export function ReasoningText({
     current.length > longest.length ? current : longest,
   );
   const phraseProps = { phrase, reduce, shimmerDuration };
+  const phraseInterval = Math.max(MIN_INTERVAL, interval);
 
   useEffect(() => {
     if (safePhrases.length < 2) return;
 
-    const timer = window.setInterval(
-      () => {
-        setIndex((current) => (current + 1) % safePhrases.length);
-      },
-      Math.max(600, interval),
-    );
+    const timer = window.setInterval(() => {
+      setIndex((current) => (current + 1) % safePhrases.length);
+    }, phraseInterval);
 
     return () => window.clearInterval(timer);
-  }, [interval, safePhrases.length]);
+  }, [phraseInterval, safePhrases.length]);
 
   return (
     <>
@@ -228,7 +234,7 @@ export function ReasoningText({
             {longestPhrase}…
           </span>
           {variant === "cascade" ? (
-            <CascadePhrase {...phraseProps} />
+            <CascadePhrase {...phraseProps} interval={phraseInterval} />
           ) : variant === "scramble" ? (
             <ScramblePhrase {...phraseProps} />
           ) : (

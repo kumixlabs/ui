@@ -484,7 +484,7 @@ function ContextMenuPanel({
       style={{ ...gate.style, left: position.x, top: position.y }}
       // The panel's clip-path would cut a box-shadow, so the wrapper draws the
       // system's one panel shadow as a drop-shadow instead.
-      className="fixed z-100 filter-[drop-shadow(0_8px_12px_rgb(0_0_0/0.12))]"
+      className="fixed z-10000 filter-[drop-shadow(0_8px_12px_rgb(0_0_0/0.12))]"
     >
       <motion.div
         ref={contentRef}

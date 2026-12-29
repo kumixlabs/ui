@@ -1,5 +1,6 @@
 "use client";
 
+import { Spring } from "../../../lib/spring";
 import type { VolvelleAction as Action, VolvelleItem as Item, volvelleMessages } from "../volvelle";
 import {
   at,
@@ -11,7 +12,6 @@ import {
   mix,
   piece,
   pill,
-  Spring,
   smooth,
   TAU,
   wrap,

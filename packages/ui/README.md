@@ -164,6 +164,7 @@ Import each control from `@kumix/ui/motion/<module>`:
 | Module            | Export           | Use                                                          |
 | ----------------- | ---------------- | ------------------------------------------------------------ |
 | `back-to-top`     | `BackToTop`      | Return to the top after scrolling past a threshold.          |
+| `arc-dock`        | `ArcDock`        | Navigate four destinations and open three quick actions.     |
 | `clap-button`     | `ClapButton`     | Count applause and limit claps with `maxClaps`.              |
 | `password-reveal` | `PasswordReveal` | Toggle password visibility without changing the field value. |
 | `particle-morph`  | `ParticleMorph`  | Animate dots between text or icon shapes with `shape`.       |

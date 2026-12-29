@@ -666,7 +666,7 @@ export function SelectContent({ className, children }: SelectContentProps) {
       // cap sits on the list, so a custom max height can't undo it.
       className={cn(
         // The same soft shadow as the menus, so floating lists read as one family.
-        "border-border bg-background fixed z-[100] flex w-(--select-trigger-width) max-w-[calc(100vw-16px)] flex-col overflow-hidden border shadow-[0_8px_24px_-8px_rgb(0_0_0/0.16)]",
+        "border-border bg-background fixed z-10000 flex w-(--select-trigger-width) max-w-[calc(100vw-16px)] flex-col overflow-hidden border shadow-[0_8px_24px_-8px_rgb(0_0_0/0.16)]",
         className,
       )}
     >

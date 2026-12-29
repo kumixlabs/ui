@@ -18,6 +18,7 @@ import { createPortal } from "react-dom";
 
 import { cn } from "@kumix/utils";
 import { EASE_OUT } from "../../../lib/ease";
+import { focusWhenVisible } from "../../../lib/focus-when-visible";
 import { enabledItems, useMenuNavigation } from "../menu/use-menu-navigation";
 import { usePopoverPortalPosition } from "../popover-position";
 import { type FocusTarget, LevelContext, type LevelContextValue, useRoot } from "./context";
@@ -111,16 +112,15 @@ export function MenuPanel({
     const panel = panelRef.current;
     // `present` too: reopening during the exit brings this same panel back.
     if (!placed || !present || !panel || focus === "none") return;
-    if (focus === "panel") {
-      panel.focus({ preventScroll: true });
-      return;
-    }
+    if (focus === "panel") return focusWhenVisible(panel, { preventScroll: true });
     const items = enabledItems(panel);
     const item = focus === "last" ? items[items.length - 1] : items[0];
-    item?.focus({ preventScroll: true });
+    if (!item) return;
+    const stop = focusWhenVisible(item, { preventScroll: true });
     // preventScroll keeps the page still while the panel animates in; scroll
     // only the panel so a last row below its fold is in view.
-    item?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    item.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return stop;
   }, [placed, present, focus, panelRef]);
 
   // A row that keeps the menu open can unmount while focused (a "load more"
@@ -260,8 +260,8 @@ export function MenuPanel({
         visibility: placement ? undefined : "hidden",
       }}
       className={cn(
-        "border-border bg-background text-foreground fixed z-100 min-w-48 overflow-y-auto overscroll-contain rounded-2xl border p-2 shadow-[0_8px_24px_-8px_rgb(0_0_0/0.16)] outline-none",
-        parent && "z-101",
+        "border-border bg-background text-foreground fixed z-10000 min-w-48 overflow-y-auto overscroll-contain rounded-2xl border p-2 shadow-[0_8px_24px_-8px_rgb(0_0_0/0.16)] outline-none",
+        parent && "z-10001",
         className,
       )}
     >

@@ -2,6 +2,7 @@
 
 import { type KeyboardEvent, type RefObject, useEffect, useMemo, useRef } from "react";
 
+import { focusWhenVisible } from "../lib/focus-when-visible";
 import { useOnOpen } from "./use-on-open";
 import { useRowCursor } from "./use-row-cursor";
 
@@ -56,7 +57,7 @@ export function useListbox({
     const option = Array.from(
       list.current?.querySelectorAll<HTMLElement>("[data-listbox-id]") ?? [],
     ).find((element) => element.dataset.listboxId === activeId);
-    option?.focus({ preventScroll: false });
+    if (option) return focusWhenVisible(option);
   }, [open, activeId, list]);
 
   const onKeyDown = (event: KeyboardEvent) => {
