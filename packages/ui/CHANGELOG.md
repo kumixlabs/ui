@@ -1,5 +1,13 @@
 # @kumix/ui
 
+## 0.13.0
+
+### Minor Changes
+
+- [`3875e96`](https://github.com/kumixlabs/ui/commit/3875e96875b710c71e8bc38f9f2b3280a535c034) Thanks [@lukmanaviccena](https://github.com/lukmanaviccena)! - Add a DataGrid selection column helper, accessible grid names, controlled filter popovers, date operators, and query pruning. Expose Kanban drag state, clipboard errors, localized phone and signature controls, and optional signature history reset.
+  
+  Keep focus during grid reloads, close inactive menus, improve drag feedback and badge contrast, and reset the OTP cursor when a controlled code is cleared.
+
 ## 0.12.0
 
 ### Minor Changes
