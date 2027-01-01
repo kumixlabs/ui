@@ -2177,6 +2177,9 @@ export function EmojiPickerSearch({
             size="icon-xs"
             aria-label={labels.clearSearch}
             data-slot="emoji-picker-search-clear"
+            // Mixed from the text color: a field has a ground of its own, on
+            // which the button's muted hover is close to invisible.
+            className="hover:bg-foreground/5 dark:hover:bg-foreground/8"
             onClick={() => {
               context.setQuery("");
               searchRef.current?.focus();

@@ -331,6 +331,24 @@ const API_KEYS = [
   "serialize",
 ] as const satisfies readonly (keyof SignaturePadApi)[];
 
+export type SignaturePadLabels = {
+  pad?: string;
+  clear?: string;
+  undo?: string;
+  redo?: string;
+  save?: string;
+  image?: string;
+};
+
+const defaultLabels: Required<SignaturePadLabels> = {
+  pad: "Signature pad",
+  clear: "Clear signature",
+  undo: "Undo",
+  redo: "Redo",
+  save: "Save signature",
+  image: "Signature",
+};
+
 type SignaturePadConfig = {
   color?: string;
   minWidth: number;
@@ -345,6 +363,7 @@ type SignaturePadConfig = {
   interactive: boolean;
   undoDepth: number;
   redoDepth: number;
+  labels: Required<SignaturePadLabels>;
   setArea: (node: HTMLDivElement | null) => void;
   setDrawing: (drawing: boolean) => void;
   commitStroke: (stroke: SignaturePadStroke) => void;
@@ -436,6 +455,10 @@ export type SignaturePadProps = Omit<ComponentProps<"div">, "defaultValue" | "on
   required?: boolean;
   /** What the form field carries. `png` and `jpeg` rasterize on every stroke; `svg` is a string build. */
   format?: SignaturePadFormat;
+  /** Override the built-in English aria labels for i18n. */
+  labels?: SignaturePadLabels;
+  /** When true, Clear drops the undo history so Undo is disabled afterwards. */
+  clearResetsHistory?: boolean;
 };
 
 function SignaturePad({
@@ -457,10 +480,13 @@ function SignaturePad({
   form,
   required = false,
   format = "svg",
+  labels: labelsProp,
+  clearResetsHistory = false,
   className,
   children,
   ...props
 }: SignaturePadProps) {
+  const labels = { ...defaultLabels, ...labelsProp };
   const [uncontrolled, setUncontrolled] = useState<SignaturePadStroke[]>(() => defaultValue ?? []);
   const strokes = value ?? uncontrolled;
   /* What a form reset restores, as a native field returns to its default. */
@@ -510,7 +536,12 @@ function SignaturePad({
     disabled,
     readOnly,
     clear: () => {
-      if (strokes.length > 0) commit([]);
+      if (strokes.length === 0) return;
+      if (clearResetsHistory) {
+        setStrokes([], { past: [], future: [], present: [] });
+      } else {
+        commit([]);
+      }
     },
     undo: () => {
       const previous = past[past.length - 1];
@@ -578,6 +609,7 @@ function SignaturePad({
     interactive: !disabled && !readOnly,
     undoDepth: past.length,
     redoDepth: future.length,
+    labels,
     setArea: (node) => {
       areaRef.current = node;
     },
@@ -912,7 +944,7 @@ function SignaturePadArea({
       }}
       role="application"
       aria-roledescription="signature pad"
-      aria-label={labelled ? undefined : "Signature pad"}
+      aria-label={labelled ? undefined : config.labels.pad}
       aria-disabled={api.disabled || undefined}
       aria-describedby={describedBy ? `${describedBy} ${statusId}` : statusId}
       tabIndex={config.interactive ? 0 : -1}
@@ -1086,12 +1118,13 @@ function SignaturePadClear({
   ...props
 }: SignaturePadControlProps) {
   const api = useSignaturePad();
+  const { labels } = useSignaturePadConfig("SignaturePadClear");
 
   return (
     <Button
       type="button"
       data-slot="signature-pad-clear"
-      aria-label={children === undefined ? "Clear signature" : undefined}
+      aria-label={children === undefined ? labels.clear : undefined}
       variant={variant}
       size={size}
       {...props}
@@ -1117,13 +1150,13 @@ function SignaturePadUndo({
   ...props
 }: SignaturePadControlProps) {
   const api = useSignaturePad();
-  const { undoDepth } = useSignaturePadConfig("SignaturePadUndo");
+  const { undoDepth, labels } = useSignaturePadConfig("SignaturePadUndo");
 
   return (
     <Button
       type="button"
       data-slot="signature-pad-undo"
-      aria-label={children === undefined ? "Undo" : undefined}
+      aria-label={children === undefined ? labels.undo : undefined}
       variant={variant}
       size={size}
       {...props}
@@ -1149,13 +1182,13 @@ function SignaturePadRedo({
   ...props
 }: SignaturePadControlProps) {
   const api = useSignaturePad();
-  const { redoDepth } = useSignaturePadConfig("SignaturePadRedo");
+  const { redoDepth, labels } = useSignaturePadConfig("SignaturePadRedo");
 
   return (
     <Button
       type="button"
       data-slot="signature-pad-redo"
-      aria-label={children === undefined ? "Redo" : undefined}
+      aria-label={children === undefined ? labels.redo : undefined}
       variant={variant}
       size={size}
       {...props}
@@ -1189,12 +1222,13 @@ function SignaturePadSave({
   onSave?: (value: string, strokes: SignaturePadStroke[]) => void;
 }) {
   const api = useSignaturePad();
+  const { labels } = useSignaturePadConfig("SignaturePadSave");
 
   return (
     <Button
       type="button"
       data-slot="signature-pad-save"
-      aria-label={children === undefined ? "Save signature" : undefined}
+      aria-label={children === undefined ? labels.save : undefined}
       variant={variant}
       size={size}
       {...props}
@@ -1230,6 +1264,7 @@ function SignaturePadPreview({
   padding?: number;
   color?: string;
 }) {
+  const config = useContext(SignaturePadConfigContext);
   if (strokes.length === 0) return null;
   const { x, y, width, height } = resolveFrame(strokes, { padding });
 
@@ -1237,7 +1272,7 @@ function SignaturePadPreview({
     <svg
       data-slot="signature-pad-preview"
       role="img"
-      aria-label="Signature"
+      aria-label={config?.labels.image ?? defaultLabels.image}
       viewBox={`${x} ${y} ${width} ${height}`}
       width={width}
       height={height}

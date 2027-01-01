@@ -2,16 +2,15 @@
 
 import * as React from "react";
 
-import { isDevelopment } from "@kumix/utils";
-
 /**
  * Configuration options for the copy to clipboard hook
  */
 interface UseCopyToClipboardOptions {
-  /** Duration in milliseconds (default: 2000). Zero keeps the copied state. */
+  /** Duration in milliseconds (default: 2000). Zero keeps the last result. */
   timeout?: number;
   /** Callback function executed after successful copy operation */
   onCopy?: () => void;
+  onError?: (error: unknown) => void;
 }
 
 /**
@@ -35,48 +34,41 @@ interface UseCopyToClipboardOptions {
  * );
  * ```
  */
-export function useCopyToClipboard({ timeout = 2000, onCopy }: UseCopyToClipboardOptions = {}) {
-  const [copied, setCopied] = React.useState(false);
-  const timerRef = React.useRef<ReturnType<typeof setTimeout>>(null);
+export function useCopyToClipboard({
+  timeout = 2000,
+  onCopy,
+  onError,
+}: UseCopyToClipboardOptions = {}) {
+  const [result, setResult] = React.useState<{ isError: boolean }>();
+  const copied = result?.isError === false;
 
   React.useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
+    if (!result || timeout === 0) return;
+    const timer = setTimeout(() => setResult(undefined), timeout);
+    return () => clearTimeout(timer);
+  }, [result, timeout]);
 
   const copy = React.useCallback(
     async (value: string) => {
-      if (typeof window === "undefined" || !navigator.clipboard?.writeText) {
-        if (isDevelopment) {
-          console.warn("Clipboard API not supported in this environment");
-        }
+      if (typeof window === "undefined" || !value) return false;
+      if (!navigator.clipboard?.writeText) {
+        setResult({ isError: true });
+        onError?.(new Error("No clipboard outside a secure context"));
         return false;
       }
-
-      if (!value) {
-        if (isDevelopment) {
-          console.warn("Cannot copy empty value to clipboard");
-        }
-        return false;
-      }
-
       try {
         await navigator.clipboard.writeText(value);
-        setCopied(true);
-        onCopy?.();
-
-        if (timerRef.current) clearTimeout(timerRef.current);
-        if (timeout !== 0) timerRef.current = setTimeout(() => setCopied(false), timeout);
-        return true;
       } catch (error) {
-        if (isDevelopment) {
-          console.error("Failed to copy text to clipboard:", error);
-        }
+        setResult({ isError: true });
+        if (onError) onError(error);
+        else console.error(error);
         return false;
       }
+      setResult({ isError: false });
+      onCopy?.();
+      return true;
     },
-    [timeout, onCopy],
+    [onCopy, onError],
   );
 
   return {
@@ -85,6 +77,7 @@ export function useCopyToClipboard({ timeout = 2000, onCopy }: UseCopyToClipboar
     /** Function to copy text to clipboard */
     copy,
     isCopied: copied,
+    isError: result?.isError === true,
     copyToClipboard: copy,
   };
 }

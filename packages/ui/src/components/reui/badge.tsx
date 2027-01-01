@@ -31,19 +31,22 @@ const badgeVariants = cva(
         "success-light":
           "border-success/15 bg-success/10 text-success-foreground dark:border-success/25 dark:bg-success/15 dark:text-success",
         "info-light":
-          "border-info/15 bg-info/10 text-info-foreground dark:border-info/25 dark:bg-info/15 dark:text-info",
+          "border-info/15 bg-info/10 text-info-foreground dark:border-info/25 dark:bg-info/15 dark:text-[color:color-mix(in_oklab,var(--info)_70%,white)]",
         "destructive-light":
-          "border-destructive/15 bg-destructive/10 text-destructive-foreground dark:border-destructive/25 dark:bg-destructive/15 dark:text-destructive",
+          "border-destructive/15 bg-destructive/10 dark:border-destructive/25 dark:bg-destructive/15 text-[color:color-mix(in_oklab,var(--destructive)_75%,black)] dark:text-[color:color-mix(in_oklab,var(--destructive)_85%,white)]",
         "invert-light":
           "border-invert/15 bg-invert/10 text-foreground dark:border-invert/45 dark:bg-invert/35 dark:text-invert-foreground",
         "focus-light":
           "border-focus/15 bg-focus/10 text-focus-foreground dark:border-focus/25 dark:bg-focus/15 dark:text-focus",
         "primary-outline": "bg-background border-border text-primary dark:bg-input/30",
-        "warning-outline": "bg-background border-border text-warning-foreground dark:bg-input/30",
-        "success-outline": "bg-background border-border text-success-foreground dark:bg-input/30",
-        "info-outline": "bg-background border-border text-info-foreground dark:bg-input/30",
+        "warning-outline":
+          "bg-background border-border text-warning-foreground dark:bg-input/30 dark:text-warning",
+        "success-outline":
+          "bg-background border-border text-success-foreground dark:bg-input/30 dark:text-success",
+        "info-outline":
+          "bg-background border-border text-info-foreground dark:bg-input/30 dark:text-[color:color-mix(in_oklab,var(--info)_70%,white)]",
         "destructive-outline":
-          "bg-background border-border text-destructive-foreground dark:bg-input/30",
+          "bg-background border-border dark:bg-input/30 text-[color:color-mix(in_oklab,var(--destructive)_75%,black)] dark:text-[color:color-mix(in_oklab,var(--destructive)_85%,white)]",
         "invert-outline": "bg-background border-border text-foreground dark:bg-input/30",
         "focus-outline": "bg-background border-border text-focus-foreground dark:bg-input/30",
       },

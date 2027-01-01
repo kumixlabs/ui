@@ -31,7 +31,6 @@ import {
   type DraggableAttributes,
   type DraggableSyntheticListeners,
   DragOverlay,
-  defaultDropAnimationSideEffects,
   getFirstCollision,
   KeyboardSensor,
   MeasuringStrategy,
@@ -56,6 +55,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { createPortal } from "react-dom";
 
 import { cn } from "@kumix/utils";
+import { useLanding } from "./use-landing";
 
 // `process` for the type checker only: a Vite app has no Node types, and
 // every bundler (Vite in dev and build, Next, webpack) replaces
@@ -72,6 +72,9 @@ interface KanbanContextProps<T> {
   columnIds: string[];
   activeId: UniqueIdentifier | null;
   setActiveId: (id: UniqueIdentifier | null) => void;
+  /** The item or column whose copy is landing on it. */
+  landingId: UniqueIdentifier | null;
+  dropAnimation?: DropAnimation;
   findContainer: (id: UniqueIdentifier) => string | undefined;
   isColumn: (id: UniqueIdentifier) => boolean;
   modifiers?: Modifiers;
@@ -84,6 +87,8 @@ const KanbanContext = createContext<KanbanContextProps<unknown>>({
   columnIds: [],
   activeId: null,
   setActiveId: () => {},
+  landingId: null,
+  dropAnimation: undefined,
   findContainer: () => undefined,
   isColumn: () => false,
   modifiers: undefined,
@@ -115,16 +120,6 @@ const IsOverlayContext = createContext(false);
 
 const animateLayoutChanges: AnimateLayoutChanges = (args) =>
   defaultAnimateLayoutChanges({ ...args, wasDragging: true });
-
-const dropAnimationConfig: DropAnimation = {
-  sideEffects: defaultDropAnimationSideEffects({
-    styles: {
-      active: {
-        opacity: "0.4",
-      },
-    },
-  }),
-};
 
 /**
  * Client-mount gate for the `createPortal` call in KanbanOverlay, which needs
@@ -207,6 +202,7 @@ function Kanban<T>({
   const columns = value;
   const setColumns = onValueChange;
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null);
+  const { landingId, dropAnimation } = useLanding();
 
   // Always-current mirrors so the drag handlers can read fresh values without
   // widening their dependency arrays (keeps handler identity stable). The
@@ -589,11 +585,24 @@ function Kanban<T>({
       columnIds,
       activeId,
       setActiveId,
+      landingId,
+      dropAnimation,
       findContainer,
       isColumn,
       modifiers,
     }),
-    [columns, setColumns, getItemValue, columnIds, activeId, findContainer, isColumn, modifiers],
+    [
+      columns,
+      setColumns,
+      getItemValue,
+      columnIds,
+      activeId,
+      landingId,
+      dropAnimation,
+      findContainer,
+      isColumn,
+      modifiers,
+    ],
   );
 
   const defaultProps = {
@@ -671,8 +680,10 @@ function KanbanColumn({ value, className, render, disabled, ...props }: KanbanCo
   });
 
   // Hooks must run unconditionally; the derived value below is used only in the non-overlay branch.
-  const { activeId, isColumn } = useContext(KanbanContext);
+  const { activeId, landingId, isColumn } = useContext(KanbanContext);
   const isColumnDragging = activeId ? isColumn(activeId) : false;
+  // Let go, it keeps its dragging look until its copy has landed on it.
+  const isCarried = isSortableDragging || landingId === value;
 
   const style = {
     transition,
@@ -690,13 +701,13 @@ function KanbanColumn({ value, className, render, disabled, ...props }: KanbanCo
     : {
         "data-slot": "kanban-column",
         "data-value": value,
-        "data-dragging": isSortableDragging,
+        "data-dragging": isCarried,
         "data-disabled": disabled,
         ref: setNodeRef,
         style,
         className: cn(
           "group/kanban-column flex flex-col",
-          isSortableDragging && "z-50 opacity-50",
+          isCarried && "z-50 opacity-50",
           disabled && "opacity-50",
           className,
         ),
@@ -782,8 +793,10 @@ function KanbanItem({ value, className, render, disabled, ...props }: KanbanItem
   });
 
   // Hooks must run unconditionally; the derived value below is used only in the non-overlay branch.
-  const { activeId, isColumn } = useContext(KanbanContext);
+  const { activeId, landingId, isColumn } = useContext(KanbanContext);
   const isItemDragging = activeId ? !isColumn(activeId) : false;
+  // Let go, it keeps its dragging look until its copy has landed on it.
+  const isCarried = isSortableDragging || landingId === value;
 
   const style = {
     transition,
@@ -801,7 +814,7 @@ function KanbanItem({ value, className, render, disabled, ...props }: KanbanItem
     : {
         "data-slot": "kanban-item",
         "data-value": value,
-        "data-dragging": isSortableDragging,
+        "data-dragging": isCarried,
         "data-disabled": disabled,
         ref: setNodeRef,
         style,
@@ -810,7 +823,7 @@ function KanbanItem({ value, className, render, disabled, ...props }: KanbanItem
         onKeyDown: (event: React.KeyboardEvent) => {
           if (event.target === event.currentTarget) listeners?.onKeyDown?.(event);
         },
-        className: cn(isSortableDragging && "z-50 opacity-50", disabled && "opacity-50", className),
+        className: cn(isCarried && "z-50 opacity-50", disabled && "opacity-50", className),
         children: props.children,
       };
 
@@ -897,7 +910,7 @@ export interface KanbanOverlayProps
 }
 
 function KanbanOverlay({ children, className, ...props }: KanbanOverlayProps) {
-  const { activeId, isColumn, modifiers } = useContext(KanbanContext);
+  const { activeId, isColumn, modifiers, dropAnimation } = useContext(KanbanContext);
   const mounted = useSyncExternalStore(subscribeToNothing, getIsMounted, getIsMountedOnServer);
 
   const variant = activeId ? (isColumn(activeId) ? "column" : "item") : "item";
@@ -913,7 +926,7 @@ function KanbanOverlay({ children, className, ...props }: KanbanOverlayProps) {
 
   return createPortal(
     <DragOverlay
-      dropAnimation={dropAnimationConfig}
+      dropAnimation={dropAnimation}
       modifiers={modifiers}
       className={cn("z-50", activeId && "cursor-grabbing", className)}
       {...props}
@@ -922,6 +935,14 @@ function KanbanOverlay({ children, className, ...props }: KanbanOverlayProps) {
     </DragOverlay>,
     document.body,
   );
+}
+
+function useKanbanActiveId(): UniqueIdentifier | null {
+  return useContext(KanbanContext).activeId;
+}
+
+function useKanbanIsOverlay(): boolean {
+  return useContext(IsOverlayContext);
 }
 
 export {
@@ -933,4 +954,6 @@ export {
   KanbanItem,
   KanbanItemHandle,
   KanbanOverlay,
+  useKanbanActiveId,
+  useKanbanIsOverlay,
 };

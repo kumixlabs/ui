@@ -381,20 +381,18 @@ Use `dataGridFeatures` from the data-grid module, then pass it to `useTable`:
 import { useTable } from "@tanstack/react-table"
 import {
   DataGrid,
-  DataGridTable,
-  DataGridPagination,
   dataGridFeatures,
-  type DataGridColumnMeta,
 } from "@kumix/ui/reui/data-grid/data-grid"
+import { DataGridTable, createDataGridSelectColumn } from "@kumix/ui/reui/data-grid/data-grid-table"
+import { DataGridPagination } from "@kumix/ui/reui/data-grid/data-grid-pagination"
 
 const table = useTable({
   features: dataGridFeatures,
   data,
-  columns,
-  getCoreRowModel: getCoreRowModel(),
+  columns: [createDataGridSelectColumn({ pinned: "left" }), ...columns],
 })
 
-<DataGrid table={table} recordCount={totalCount}>
+<DataGrid table={table} recordCount={totalCount} aria-label="Orders" tableLayout={{ columnsPinnable: true }}>
   <DataGridTable />
   <DataGridPagination />
 </DataGrid>
@@ -410,6 +408,7 @@ const table = useTable({
 - Use documented `DataGridColumnMeta` such as `headerTitle`, `headerClassName`,
   `cellClassName`, `skeleton`, `expandedContent`, `autoSize`, `cellEdit`, and
   `fillWidth`.
+- The helper accepts `pinned: "left" | "right" | false`. Explicit `columnPinning` state takes priority. TanStack itself uses `start` and `end`.
 - Interactive controls inside clickable rows must stop propagation.
 - For React Compiler, selection checkboxes use `Subscribe` from
   `@tanstack/react-table` to track state atoms.
@@ -464,6 +463,7 @@ the callback owns appending the draft row to consumer state.
 - Required nesting is Kanban, Board, Column, ColumnContent, then Item.
 - `KanbanColumnContent.value` must match a root column key.
 - Preserve a documented overlay so drag previews work.
+- Inside Kanban, `useKanbanActiveId()` returns the active ID or `null`. `useKanbanIsOverlay()` distinguishes overlay copies from source items.
 - Sortable is for one collection; use Kanban for multi-column movement.
 
 ## Filters
@@ -476,12 +476,14 @@ the callback owns appending the draft row to consumer state.
 - Build ids with `createFilterIdFactory(seed)` (deterministic, hydration-safe).
   The old `createFilter` used `Date.now()`/`Math.random()` and is removed.
 - Use machine operators (`is_not`, `is_any_of`, `not_empty`, `starts_with`),
-  not display labels. `empty` and `not_empty` use `values: []`.
+  not display labels. `empty` and `not_empty` take no value.
 - Unknown field keys do not render. Static options filter client-side;
   `loadOptions` owns async query filtering. Keep field objects stable so
   internal option label caching is shared.
 - Use `FiltersAdvanced` (`filters-advanced`) for nested groups and drag reordering, or `Filters`/`FiltersRow` for a flat bar.
-- For dates, supply `field.editor` and handle parsing and formatting in the app. The built-in editors cover text, numbers, ranges, single and multiple selection, and booleans.
+- Control the `FiltersAdvanced` popover with `open` and `onOpenChange`. Inline mode ignores both.
+- `pruneIncompleteFilterRules` drops rules without operators and empty groups. Use `collectFilterIssues` to check values, including incomplete ranges.
+- For dates, set `type: "date"`, supply `field.editor` and handle parsing and formatting in the app. The built-in editors cover text, numbers, ranges, single and multiple selection, and booleans.
 
 ## Date Selector
 

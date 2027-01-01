@@ -28,10 +28,14 @@ const PhoneInputContext = createContext<{
   variant: PhoneInputSize;
   popupClassName?: string;
   scrollAreaClassName?: string;
+  searchPlaceholder?: string;
+  emptyLabel?: string;
 }>({
   variant: "default",
   popupClassName: undefined,
   scrollAreaClassName: undefined,
+  searchPlaceholder: undefined,
+  emptyLabel: undefined,
 });
 
 type PhoneInputProps = Omit<ComponentProps<"input">, "onChange" | "value" | "ref"> &
@@ -43,6 +47,8 @@ type PhoneInputProps = Omit<ComponentProps<"input">, "onChange" | "value" | "ref
     variant?: PhoneInputSize;
     popupClassName?: string;
     scrollAreaClassName?: string;
+    searchPlaceholder?: string;
+    emptyLabel?: string;
   };
 
 function PhoneInput({
@@ -50,6 +56,8 @@ function PhoneInput({
   variant,
   popupClassName,
   scrollAreaClassName,
+  searchPlaceholder,
+  emptyLabel,
   onChange,
   value,
   ...props
@@ -57,7 +65,13 @@ function PhoneInput({
   const phoneInputSize = variant || "default";
   return (
     <PhoneInputContext.Provider
-      value={{ variant: phoneInputSize, popupClassName, scrollAreaClassName }}
+      value={{
+        variant: phoneInputSize,
+        popupClassName,
+        scrollAreaClassName,
+        searchPlaceholder,
+        emptyLabel,
+      }}
     >
       <BasePhoneInput.default
         className={cn(
@@ -109,7 +123,7 @@ function CountrySelect({
   options: countryList,
   onChange,
 }: CountrySelectProps) {
-  const { variant, popupClassName } = useContext(PhoneInputContext);
+  const { variant, popupClassName, searchPlaceholder, emptyLabel } = useContext(PhoneInputContext);
   const [searchValue, setSearchValue] = useState("");
 
   // Only countries with a code render as rows (the library's "International"
@@ -153,14 +167,16 @@ function CountrySelect({
         className={cn("w-xs *:data-[slot=input-group]:bg-transparent", popupClassName)}
       >
         <ComboboxInput
-          placeholder="e.g. United States"
+          placeholder={searchPlaceholder ?? "e.g. United States"}
           value={searchValue}
           onChange={(e) => setSearchValue(e.target.value)}
           showTrigger={false}
           className="border-input focus-visible:border-border rounded-none border-0 px-0 py-2.5 shadow-none ring-0! outline-none! focus-visible:ring-0 focus-visible:ring-offset-0"
         />
         <ComboboxSeparator />
-        <ComboboxEmpty className="px-4 py-2.5 text-sm">No country found.</ComboboxEmpty>
+        <ComboboxEmpty className="px-4 py-2.5 text-sm">
+          {emptyLabel ?? "No country found."}
+        </ComboboxEmpty>
         {/* The rows scroll inside the list's own max height, its per-style
             padding moved inside, so the last country can be reached; the list
             itself must not scroll too. Not rendered while nothing matches: an

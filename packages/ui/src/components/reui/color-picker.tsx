@@ -1370,6 +1370,11 @@ export function ColorPickerValue({ placeholder, className, ...props }: ColorPick
   );
 }
 
+/* Mixed from the text color: a field has a ground of its own, on which the
+   button's muted hover is close to invisible. */
+const FIELD_BUTTON_CLASS =
+  "hover:bg-foreground/5 aria-expanded:bg-foreground/5 dark:hover:bg-foreground/8 dark:aria-expanded:bg-foreground/8";
+
 /* `normal-case` and `tracking-normal` undo sera's uppercase button text: the
    trigger reads as a field, not an action. */
 const TRIGGER_CLASS =
@@ -1474,6 +1479,7 @@ export function ColorPickerInput({
     disabled: context.disabled,
     "aria-label": context.i18n.labels.openPicker,
     "data-slot": "color-picker-input-trigger",
+    className: FIELD_BUTTON_CLASS,
   };
 
   return (
@@ -2475,7 +2481,7 @@ export function ColorPickerFields({
     disabled: context.disabled,
     "aria-label": `${context.i18n.labels.format}, ${FORMAT_LABELS[shown]}`,
     "data-slot": "color-picker-format-trigger",
-    className: "gap-1 text-xs font-medium",
+    className: cn("gap-1 text-xs font-medium", FIELD_BUTTON_CLASS),
   };
 
   return (

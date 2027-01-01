@@ -1164,6 +1164,7 @@ export {
   isFilterRuleComplete,
   moveFilterNodeTo,
   pruneFilterQuery,
+  pruneIncompleteFilterRules,
   unwrapFilterGroup,
   wrapFilterNodeInGroup,
 } from "./filters-query";

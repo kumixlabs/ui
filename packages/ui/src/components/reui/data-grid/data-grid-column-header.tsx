@@ -4,7 +4,7 @@
 "use no memo";
 
 import type { HTMLAttributes, ReactNode } from "react";
-import { memo, useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef, useState } from "react";
 import type { Column } from "@tanstack/react-table";
 import { Subscribe } from "@tanstack/react-table";
 import {
@@ -85,6 +85,8 @@ function DataGridColumnHeaderInner<TData extends object, TValue>({
   useLayoutEffect(() => {
     if (pendingUnpinFocus.delete(column)) menuTriggerRef.current?.focus();
   });
+  const [menuOpen, setMenuOpen] = useState(false);
+  if (isLoading && menuOpen) setMenuOpen(false);
   const canSort = column.getCanSort();
   const canPin = column.getCanPin();
   const canResize = column.getCanResize();
@@ -152,7 +154,7 @@ function DataGridColumnHeaderInner<TData extends object, TValue>({
   // column.toggleSorting has no getCanSort() guard of its own, and the
   // direct button also renders for columns that are only resizable.
   const handleSort = () => {
-    if (!canSort) return;
+    if (!canSort || isLoading) return;
     if (isSorted === "asc") {
       column.toggleSorting(true);
     } else if (isSorted === "desc") {
@@ -167,13 +169,50 @@ function DataGridColumnHeaderInner<TData extends object, TValue>({
     className,
   );
 
+  // The column that renders last already clears its resize handle with pe-8;
+  // an end-pinned one has the handle at its start.
+  const isResizable = props.tableLayout?.columnsResizable && canResize;
+  const rendersLast =
+    isPinned !== "end" &&
+    column.getIsLastColumn(isPinned || "center") &&
+    (!isPinned || table.getCenterVisibleLeafColumns().length === 0) &&
+    table.getEndVisibleLeafColumns().length === 0;
+
+  // Any other start-pinned column's handle covers the last 20px of its cell,
+  // so the unpin button steps in until it clears the handle in both densities.
+  // The step is padding on a wrapper that shrinks first: a column too narrow
+  // for label, button and clearance gives the clearance back, never the label.
+  const unpinClearsResizeHandle = isResizable && isPinned === "start" && !rendersLast;
+
   // The open look keys on `aria-expanded`, which every base's menu trigger
   // sets while its menu shows. `data-[state=open]` is Radix's alone: Base UI
   // writes `data-popup-open` and UI SDK `data-open`.
+  // While the grid loads the button is `aria-disabled`, never `disabled`: that
+  // one takes the focus off the header whose press started the load.
   const headerButtonClassName = cn(
     "text-secondary-foreground/80 hover:bg-secondary aria-expanded:bg-secondary hover:text-foreground aria-expanded:text-foreground h-6 rounded-lg px-2 font-normal",
     // a dense header has no room for a ring around its buttons
     props.tableLayout?.dense && "focus-visible:ring-inset",
+    "aria-disabled:pointer-events-none aria-disabled:opacity-50",
+    // A label wider than its column ends in an ellipsis, as the cells below it
+    // do: it ran over the next header, where a press on its sort icon reached
+    // the resize handle or that column's button. It stays whole as long as the
+    // icon ends inside the cell: the button takes the cell's end padding, and
+    // only its own empty 8px may pass the edge. With a resize handle there, or
+    // an unpin button after it, it stops at the edge, and 6px short of that
+    // where the handle lies inside the cell, which keeps the icon clear of it.
+    props.tableLayout?.dense
+      ? "max-w-[calc(--spacing(4)+100%)]"
+      : "max-w-[calc(--spacing(5)+100%)]",
+    (isResizable || isPinned) &&
+      (props.tableLayout?.dense
+        ? "max-w-[calc(--spacing(2)+100%)]"
+        : "max-w-[calc(--spacing(3)+100%)]"),
+    unpinClearsResizeHandle &&
+      (props.tableLayout?.dense
+        ? "max-w-[calc(--spacing(0.5)+100%)]"
+        : "max-w-[calc(--spacing(1.5)+100%)]"),
+    isResizable && rendersLast && "max-w-[calc(--spacing(6.5)+100%)]",
     className,
   );
 
@@ -186,22 +225,6 @@ function DataGridColumnHeaderInner<TData extends object, TValue>({
     ) : (
       <ChevronsUpDownIcon className="mt-px size-3.25" aria-hidden="true" />
     ));
-
-  // A start-pinned column's resize handle covers the last 20px of its cell
-  // (the column that renders last already reserves it with pe-8, and a
-  // start-pinned one renders last only when nothing follows its group), so
-  // the unpin button steps in until it clears the handle in both densities.
-  // The step is padding on a wrapper that shrinks first: a column too narrow
-  // for label, button and clearance gives the clearance back, never the label.
-  const unpinClearsResizeHandle =
-    props.tableLayout?.columnsResizable &&
-    canResize &&
-    isPinned === "start" &&
-    !(
-      column.getIsLastColumn("start") &&
-      table.getCenterVisibleLeafColumns().length === 0 &&
-      table.getEndVisibleLeafColumns().length === 0
-    );
 
   const hasControls =
     props.tableLayout?.columnsMovable ||
@@ -354,18 +377,22 @@ function DataGridColumnHeaderInner<TData extends object, TValue>({
 
     return items;
   }
-  const menuItems = buildMenuItems();
+  const menuItems = isLoading ? null : buildMenuItems();
 
   if (hasControls) {
     return (
       <div className="-ms-2 flex h-full items-center justify-between gap-1.5">
-        <DropdownMenu>
+        <DropdownMenu open={menuOpen} onOpenChange={(open) => setMenuOpen(open && !isLoading)}>
           <DropdownMenuTrigger
             ref={menuTriggerRef}
             render={
-              <Button variant="ghost" className={headerButtonClassName} disabled={isLoading}>
+              <Button
+                variant="ghost"
+                className={headerButtonClassName}
+                aria-disabled={isLoading || undefined}
+              >
                 {icon && icon}
-                {resolvedTitle}
+                <span className="truncate">{resolvedTitle}</span>
                 {sortIcon}
               </Button>
             }
@@ -385,7 +412,9 @@ function DataGridColumnHeaderInner<TData extends object, TValue>({
                 "size-7 rounded-lg",
                 props.tableLayout?.dense && "focus-visible:ring-inset",
               )}
+              aria-disabled={isLoading || undefined}
               onClick={(event) => {
+                if (isLoading) return;
                 const scrollArea = event.currentTarget.closest<HTMLElement>(
                   '[data-slot="scroll-area-viewport"]',
                 );
@@ -414,11 +443,11 @@ function DataGridColumnHeaderInner<TData extends object, TValue>({
         <Button
           variant="ghost"
           className={headerButtonClassName}
-          disabled={isLoading}
+          aria-disabled={isLoading || undefined}
           onClick={handleSort}
         >
           {icon && icon}
-          {resolvedTitle}
+          <span className="truncate">{resolvedTitle}</span>
           {sortIcon}
         </Button>
       </div>

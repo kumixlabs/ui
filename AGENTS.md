@@ -48,10 +48,9 @@ Start with [skills/SKILL.md](skills/SKILL.md) when helping consumers use `@kumix
      - Rewrites `@/hooks/*` → relative.
      - Prepends `"use client"` when missing.
      - Handles bare same-dir imports (e.g. `"button"` → `"./button"`), skipping real package names that collide (`motion`, `cmdk`, …).
-- **Testing**: After `bun run build`, check selected UI exports and run the MCP smoke test. The export check is manual, not part of `bun run test`.
+- **Testing**: After `bun run build`, check selected UI exports and run the MCP smoke test. Follow the [manual export and browser checks](packages/ui/README.md#development-monorepo) separately from `bun run test`.
 
   ```bash
-  node packages/ui/scripts/check-exports.mjs
   bun --filter=@kumix/mcp run test
   ```
 

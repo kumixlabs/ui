@@ -78,11 +78,12 @@ export interface FilterOperator {
 
 /**
  * Which built-in editor a field uses by DEFAULT: `editor` overrides it, and an
- * operator may override both. No date type on purpose - every product wants a
- * different date control, and a built-in one would add a calendar dependency to
- * every install, so a date ships as an `editor`.
+ * operator may override both. `date` provides operators only: bring your own
+ * date picker through `editor`, since a built-in one would add a calendar
+ * dependency to every install.
  */
-export type FilterValueType = "text" | "number" | "range" | "select" | "multiselect" | "boolean";
+export type FilterValueType =
+  "text" | "number" | "range" | "select" | "multiselect" | "boolean" | "date";
 
 export interface FilterOption<O = unknown> {
   value: string;

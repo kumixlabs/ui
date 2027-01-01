@@ -204,6 +204,7 @@ Make sure:
 - [ ] Code follows the project's style guidelines
 - [ ] Lint, type checks, and tests pass (`bun run lint`, `bun run types:check`, `bun run test`)
 - [ ] Build succeeds (`bun run build`)
+- [ ] For UI changes, run the [manual UI checks](packages/ui/README.md#development-monorepo). Update the package README and [skill references](skills/references/) for public API changes.
 - [ ] Formatting passes without rewriting files (`bun run format:check`)
 - [ ] Commit messages follow conventional commits
 - [ ] Documentation is updated (if needed)

@@ -12,7 +12,7 @@ import type {
   RefObject,
 } from "react";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import type { Cell, Column, Header, Row } from "@tanstack/react-table";
+import type { Cell, Column, ColumnDef, Header, Row } from "@tanstack/react-table";
 import { flexRender, Subscribe } from "@tanstack/react-table";
 import { PlusIcon } from "lucide-react";
 
@@ -55,8 +55,17 @@ const footerCellSpacingVariants = ({ size }: { size?: "dense" | "default" }) =>
 
 function getPinningStyles<TData extends object>(
   column: Column<DataGridFeatures, TData, unknown>,
+  tableLayout?: DataGridLayoutProps<TData>["tableLayout"],
 ): CSSProperties {
   const isPinned = column.getIsPinned();
+  const size = column.getSize();
+  // The next column pinned to its edge is offset by this one's size, which a
+  // table laid out by its content would squeeze or stretch.
+  const keepsSize =
+    tableLayout?.width === "auto" &&
+    !tableLayout.columnsResizable &&
+    ((isPinned === "start" && !column.getIsLastColumn("start")) ||
+      (isPinned === "end" && !column.getIsFirstColumn("end")));
 
   return {
     // Logical offsets: TanStack's "left"/"right" buckets are start/end
@@ -67,7 +76,9 @@ function getPinningStyles<TData extends object>(
     position: isPinned ? "sticky" : undefined,
     transform: isPinned ? "translateZ(0)" : undefined,
     contain: isPinned ? "paint" : undefined,
-    width: column.getSize(),
+    width: size,
+    minWidth: keepsSize ? size : undefined,
+    maxWidth: keepsSize ? size : undefined,
     zIndex: isPinned ? 30 : undefined,
   };
 }
@@ -956,6 +967,8 @@ function DataGridTableBase({ children }: { children: ReactNode }) {
     <table
       data-slot="data-grid-table"
       role={cellSelectionOn ? "grid" : undefined}
+      aria-label={props["aria-label"]}
+      aria-labelledby={props["aria-labelledby"]}
       aria-multiselectable={
         cellSelectionOn && props.tableLayout?.cellSelectionMode !== "single" ? true : undefined
       }
@@ -968,6 +981,8 @@ function DataGridTableBase({ children }: { children: ReactNode }) {
           ? Math.max(recordCount, table.getRowsInDisplayOrder().length) + 1
           : undefined
       }
+      // Column windowing keeps only some of the columns in the page.
+      aria-colcount={cellSelectionOn ? table.getVisibleLeafColumns().length : undefined}
       className={cn(
         "text-foreground caption-bottom text-left align-middle text-sm font-normal rtl:text-right",
         /* Opaque surfaces (pinned cells, the footer band, their premixed
@@ -1291,7 +1306,7 @@ function DataGridTableHeadRowCell<TData extends object>({
                 ...getPinningStyles(isPinned === "end" ? lastLeaf : firstLeaf),
                 width: size,
               }
-            : getPinningStyles(column))),
+            : getPinningStyles(column, props.tableLayout))),
         // A sticky child does not ride a sticky ancestor: under a sticky
         // header the pinned cell's own position:sticky (horizontal) opts it
         // out of the thead's vertical stickiness, and the corner scrolls
@@ -1345,8 +1360,8 @@ function DataGridTableHeadRowCell<TData extends object>({
           cn(
             "data-pinned:bg-muted data-pinned:isolate",
             /* No rule here may reach the resize handle: it sits outside the
-             handle's own cn(), so the onChange resize line could not undo
-             it. The handle decides its own line. */
+           handle's own cn(), so the onChange resize line could not undo
+           it. The handle decides its own line. */
             "[&[data-pinned=end][data-last-col=end]]:shadow-[inset_calc(1px*var(--data-grid-dir,1))_0_0_0_var(--border)] [&[data-pinned=start][data-last-col=start]]:shadow-[inset_calc(-1px*var(--data-grid-dir,1))_0_0_0_var(--border)]",
           ),
         header.column.columnDef.meta?.headerClassName,
@@ -1834,7 +1849,9 @@ function DataGridTableBodyRowSkeletonCell<TData extends object>({
   return (
     <td
       style={{
-        ...(props.tableLayout?.columnsPinnable && column.getCanPin() && getPinningStyles(column)),
+        ...(props.tableLayout?.columnsPinnable &&
+          column.getCanPin() &&
+          getPinningStyles(column, props.tableLayout)),
         ...(props.tableLayout?.columnsResizable && {
           width: `calc(var(--col-${column.id}-size) * 1px)`,
         }),
@@ -2058,7 +2075,9 @@ function DataGridTableBodyRowCell<TData extends object>({
       }
       aria-colindex={cellSelectionOn ? column.getIndex() + 1 : undefined}
       style={{
-        ...(props.tableLayout?.columnsPinnable && column.getCanPin() && getPinningStyles(column)),
+        ...(props.tableLayout?.columnsPinnable &&
+          column.getCanPin() &&
+          getPinningStyles(column, props.tableLayout)),
         // Paint containment clips at the padding edge, which would erase
         // the ::before selection chrome on pinned cells.
         ...(cellSelectionOn ? { contain: undefined } : null),
@@ -2472,10 +2491,14 @@ function DataGridTableRowSelectAll() {
           <Checkbox
             checked={isAllSelected}
             indeterminate={isSomeSelected && !isAllSelected}
-            disabled={isLoading || recordCount === 0}
-            onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+            // Not `disabled` while loading: that takes the focus off it.
+            disabled={!isLoading && recordCount === 0}
+            aria-disabled={isLoading || undefined}
+            onCheckedChange={(value) => {
+              if (!isLoading) table.toggleAllPageRowsSelected(!!value);
+            }}
             aria-label={i18n.labels.selectAll}
-            className="align-[inherit]"
+            className="align-[inherit] aria-disabled:pointer-events-none aria-disabled:opacity-50"
           />
         );
       }}
@@ -2775,8 +2798,30 @@ function DataGridTable<TData extends object>({
   );
 }
 
+function createDataGridSelectColumn<TData extends object>(options?: {
+  size?: number;
+  pinned?: "left" | "right" | false;
+}): ColumnDef<DataGridFeatures, TData> {
+  const { size = 32, pinned = false } = options ?? {};
+  return {
+    id: "select",
+    header: () => <DataGridTableRowSelectAll />,
+    cell: ({ row }) => <DataGridTableRowSelect row={row} />,
+    enableSorting: false,
+    enableHiding: false,
+    enableResizing: false,
+    size,
+    meta: {
+      headerClassName: "",
+      cellClassName: "",
+      ...(pinned && { pinned }),
+    },
+  };
+}
+
 export type { DataGridTablePinnedBoundary };
 export {
+  createDataGridSelectColumn,
   DataGridTable,
   DataGridTableAddRow,
   DataGridTableBase,

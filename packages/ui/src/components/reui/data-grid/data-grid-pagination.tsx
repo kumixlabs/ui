@@ -3,7 +3,8 @@
 // Opted out of React Compiler with the rest of the grid (see data-grid.tsx).
 "use no memo";
 
-import type { JSX, ReactNode } from "react";
+import type { FocusEvent, JSX, ReactNode } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 
 import { cn } from "@kumix/utils";
@@ -125,8 +126,45 @@ function getDataGridPaginationItems(
  */
 const PAGE_BUTTON_WIDTH_CLASS = "min-w-7";
 
+/**
+ * While a load runs a control is `aria-disabled` and ignores its press, never
+ * `disabled`: that one takes the focus off the control that started the load.
+ */
+const INACTIVE_CLASS = "aria-disabled:pointer-events-none aria-disabled:opacity-50";
+
 function DataGridPagination(props: DataGridPaginationProps): JSX.Element {
-  const { i18n, table, recordCount, isLoading } = useDataGrid();
+  const { i18n, table, recordCount: currentCount, isLoading } = useDataGrid();
+
+  // What the last finished load counted: null through the first one, which has
+  // nothing to page through and shows the skeletons. A later load keeps the
+  // controls, on these counts when the app has none until its rows arrive.
+  const tablePageCount = table.getPageCount();
+  const [loaded, setLoaded] = useState<{
+    recordCount: number;
+    pageCount: number;
+  } | null>(null);
+  if (
+    !isLoading &&
+    !(Object.is(loaded?.recordCount, currentCount) && Object.is(loaded?.pageCount, tablePageCount))
+  ) {
+    setLoaded({ recordCount: currentCount, pageCount: tablePageCount });
+  }
+  const isFirstLoad = isLoading && !loaded;
+  const recordCount = currentCount || (isLoading && loaded?.recordCount) || 0;
+
+  const [sizesOpen, setSizesOpen] = useState(false);
+  if (isLoading && sizesOpen) setSizesOpen(false);
+  const [focusedArrow, setFocusedArrow] = useState<"previous" | "next" | null>(null);
+
+  // An ellipsis goes away once it hides no page. When it had the focus, the
+  // current page's button takes it.
+  const pagesRef = useRef<HTMLDivElement>(null);
+  const focusedRef = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (!focusedRef.current || focusedRef.current.isConnected) return;
+    focusedRef.current = null;
+    pagesRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
+  });
 
   const defaultProps: Partial<DataGridPaginationProps> = {
     sizes: [5, 10, 25, 50, 100],
@@ -141,13 +179,16 @@ function DataGridPagination(props: DataGridPaginationProps): JSX.Element {
 
   const mergedProps: DataGridPaginationProps = { ...defaultProps, ...props };
 
-  const btnBaseClasses = "p-0 text-sm";
-  const btnArrowClasses = `${btnBaseClasses} rtl:transform rtl:rotate-180`;
+  const btnBaseClasses = cn("p-0 text-sm", INACTIVE_CLASS);
+  const btnArrowClasses = cn(btnBaseClasses, "rtl:rotate-180 rtl:transform");
   const pageIndex = table.state.pagination.pageIndex;
   const pageSize = table.state.pagination.pageSize;
   const from = recordCount === 0 ? 0 : pageIndex * pageSize + 1;
   const to = Math.min((pageIndex + 1) * pageSize, recordCount);
-  const pageCount = table.getPageCount();
+  const pageCount =
+    isLoading && tablePageCount < 1 && loaded && loaded.pageCount > 0
+      ? Math.ceil(recordCount / pageSize)
+      : tablePageCount;
 
   // A supplied `info` keeps its placeholder-template contract; the default
   // routes through the i18n label function, where word order is free.
@@ -164,6 +205,35 @@ function DataGridPagination(props: DataGridPaginationProps): JSX.Element {
     mergedProps.moreLimit ?? 5,
   );
 
+  const goToPage = (index: number) => {
+    if (!isLoading && index !== pageIndex) table.setPageIndex(index);
+  };
+
+  // At its end of the pages an arrow is `disabled`, but not while it has the
+  // focus: a press that reaches the first or the last page keeps its place.
+  const getArrowProps = (arrow: "previous" | "next") => {
+    const canPress =
+      arrow === "previous"
+        ? table.getCanPreviousPage()
+        : isLoading
+          ? pageIndex < pageCount - 1
+          : table.getCanNextPage();
+    return {
+      disabled: !canPress && focusedArrow !== arrow,
+      "aria-disabled": isLoading || !canPress || undefined,
+      onFocus: () => setFocusedArrow(arrow),
+      // Nothing takes the focus when the window loses it: the arrow gets it back.
+      onBlur: (event: FocusEvent) => {
+        if (event.relatedTarget) setFocusedArrow(null);
+      },
+      onClick: () => {
+        if (isLoading || !canPress) return;
+        if (arrow === "previous") table.previousPage();
+        else table.nextPage();
+      },
+    };
+  };
+
   return (
     <div
       data-slot="data-grid-pagination"
@@ -173,14 +243,18 @@ function DataGridPagination(props: DataGridPaginationProps): JSX.Element {
       )}
     >
       <div className="order-2 flex flex-wrap items-center gap-x-2.5 pb-2.5 sm:order-1 sm:pb-0">
-        {isLoading ? (
+        {isFirstLoad ? (
           mergedProps.sizesSkeleton
         ) : (
           <>
             <div className="text-muted-foreground text-sm">{mergedProps.rowsPerPageLabel}</div>
             <Select
               value={`${pageSize}`}
+              open={sizesOpen}
+              onOpenChange={(open) => setSizesOpen(open && !isLoading)}
               onValueChange={(value) => {
+                // Typing on the closed trigger picks a size too.
+                if (isLoading) return;
                 const newPageSize = Number(value);
                 table.setPageSize(newPageSize);
               }}
@@ -191,7 +265,8 @@ function DataGridPagination(props: DataGridPaginationProps): JSX.Element {
                   1-2 digit ones from collapsing narrower than 64px. */}
               <SelectTrigger
                 aria-label={mergedProps.rowsPerPageLabel}
-                className="w-fit min-w-16"
+                aria-disabled={isLoading || undefined}
+                className={cn("w-fit min-w-16", INACTIVE_CLASS)}
                 size="sm"
               >
                 <SelectValue />
@@ -212,7 +287,7 @@ function DataGridPagination(props: DataGridPaginationProps): JSX.Element {
         )}
       </div>
       <div className="order-1 flex flex-col items-center justify-center gap-2.5 pt-2.5 sm:order-2 sm:flex-row sm:justify-end sm:pt-0">
-        {isLoading ? (
+        {isFirstLoad ? (
           mergedProps.infoSkeleton
         ) : (
           <>
@@ -220,13 +295,21 @@ function DataGridPagination(props: DataGridPaginationProps): JSX.Element {
               {paginationInfo}
             </div>
             {pageCount > 1 && (
-              <div className="order-1 flex flex-wrap items-center justify-center gap-1 sm:flex-nowrap">
+              <div
+                ref={pagesRef}
+                className="order-1 flex flex-wrap items-center justify-center gap-1 sm:flex-nowrap"
+                onFocus={(event) => {
+                  focusedRef.current = event.target;
+                }}
+                onBlur={() => {
+                  focusedRef.current = null;
+                }}
+              >
                 <Button
                   size="icon-sm"
                   variant="ghost"
                   className={btnArrowClasses}
-                  onClick={() => table.previousPage()}
-                  disabled={!table.getCanPreviousPage()}
+                  {...getArrowProps("previous")}
                 >
                   <span className="sr-only">{mergedProps.previousPageLabel}</span>
                   <ChevronLeftIcon className="size-4" />
@@ -240,19 +323,17 @@ function DataGridPagination(props: DataGridPaginationProps): JSX.Element {
                       variant="ghost"
                       aria-label={i18n.labels.goToPage(item.index + 1)}
                       aria-current={pageIndex === item.index ? "page" : undefined}
+                      aria-disabled={isLoading || undefined}
                       className={cn(
                         PAGE_BUTTON_WIDTH_CLASS,
+                        INACTIVE_CLASS,
                         "px-1.5 text-sm",
                         "text-muted-foreground",
                         {
                           "bg-accent text-accent-foreground": pageIndex === item.index,
                         },
                       )}
-                      onClick={() => {
-                        if (pageIndex !== item.index) {
-                          table.setPageIndex(item.index);
-                        }
-                      }}
+                      onClick={() => goToPage(item.index)}
                     >
                       {item.index + 1}
                     </Button>
@@ -266,7 +347,8 @@ function DataGridPagination(props: DataGridPaginationProps): JSX.Element {
                       className={btnBaseClasses}
                       variant="ghost"
                       aria-label={i18n.labels.goToPage(item.target + 1)}
-                      onClick={() => table.setPageIndex(item.target)}
+                      aria-disabled={isLoading || undefined}
+                      onClick={() => goToPage(item.target)}
                     >
                       {mergedProps.ellipsisText}
                     </Button>
@@ -277,8 +359,7 @@ function DataGridPagination(props: DataGridPaginationProps): JSX.Element {
                   size="icon-sm"
                   variant="ghost"
                   className={btnArrowClasses}
-                  onClick={() => table.nextPage()}
-                  disabled={!table.getCanNextPage()}
+                  {...getArrowProps("next")}
                 >
                   <span className="sr-only">{mergedProps.nextPageLabel}</span>
                   <ChevronRightIcon className="size-4" />

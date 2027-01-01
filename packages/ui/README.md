@@ -150,6 +150,11 @@ Extended patterns. Preview: [reui.io](https://reui.io/docs).
 
 `@kumix/ui/reui/code-block/code-block` also exports `markdownCodeProps` and `markdownFences` for rendering Markdown code blocks.
 
+- Import `createDataGridSelectColumn` from `@kumix/ui/reui/data-grid/data-grid-table`. Use `createDataGridSelectColumn({ size: 32, pinned: "left" })` with `tableLayout={{ columnsPinnable: true }}`. Pinning defaults to off. Explicit TanStack `initialState.columnPinning` or `state.columnPinning` takes precedence. Give the grid an `aria-label` or `aria-labelledby`.
+- Import `FiltersAdvanced` and `pruneIncompleteFilterRules` from `@kumix/ui/reui/filters/filters`. Control the popover with `open` and `onOpenChange`. Fields with `type: "date"` supply operators, not a date picker. Provide an `editor`. Pruning removes rules without operators and empty groups. Check values with `collectFilterIssues` before submission.
+- Inside `Kanban`, read the dragged ID with `useKanbanActiveId()` and detect overlay copies with `useKanbanIsOverlay()`. Both come from `@kumix/ui/reui/kanban`.
+- Localize `PhoneInput` with `searchPlaceholder` and `emptyLabel`. Pass `labels` (`SignaturePadLabels`) to `SignaturePad` for controls and image previews. Set `clearResetsHistory` to discard undo and redo history on clear.
+
 #### Upgrading from 0.10.x
 
 The following ReUI modules no longer ship. Check imports before upgrading.
@@ -206,6 +211,8 @@ For the beUI API, mount `<Toaster />` and call `toast.success("Saved")`, both fr
 
 ### Hooks (`hooks`)
 
+`useCopyToClipboard` accepts `onError` and returns `isError`. With `timeout: 0`, the latest result persists until the next clipboard result. Empty input returns `false` without changing that state.
+
 Import from `@kumix/ui/hooks/<name>`.
 
 `use-body-classes` · `use-controllable` · `use-copy` · `use-copy-to-clipboard` · `use-dismiss` · `use-favicon` · `use-file-upload` · `use-focus-trap` · `use-highlighted-code` · `use-hover-capable` · `use-hover-gesture` · `use-hydrated` (`useHydrated`, `useHydratedReducedMotion`) · `use-intersection-observer` · `use-is-mac` · `use-listbox` · `use-media-query` · `use-meta-color` · `use-mobile` · `use-modal-scope` · `use-mutation-observer` · `use-on-open` · `use-row-cursor` · `use-scroll-position` · `use-slider` · `use-slider-input` · `use-status-open` · `use-tap-gesture` · `use-touch-capable` · `use-viewport`
@@ -258,10 +265,19 @@ Every component with user-visible strings accepts a `labels` prop and resolves s
 ```bash
 bun install
 bun run build --filter=@kumix/ui
-node packages/ui/scripts/check-exports.mjs
 bun run types:check --filter=@kumix/ui
 bun run lint
 ```
+
+Manual checks from the repository root, separate from `bun run test`:
+
+```bash
+# Expected: select function
+(cd packages/ui && bun -e 'import { createDataGridSelectColumn } from "@kumix/ui/reui/data-grid/data-grid-table"; import { pruneIncompleteFilterRules } from "@kumix/ui/reui/filters/filters"; console.log(createDataGridSelectColumn().id, typeof pruneIncompleteFilterRules)')
+bun build packages/ui/scripts/check-reui.tsx --target browser --minify-identifiers --outdir node_modules/.reui-check
+```
+
+Load the generated `check-reui.js` in an empty HTML body. The page title reports `PASS` or the failed check for grid pinning, loading menus or signature preview labels.
 
 Refresh registry sources (from `packages/ui`; `@reui` / `@beui` registries come from `components.json`):
 

@@ -109,6 +109,7 @@ export interface DataGridColumnCellEdit<TData> {
 }
 
 export interface DataGridColumnMeta<TData> {
+  pinned?: "left" | "right";
   headerTitle?: string;
   headerClassName?: string;
   cellClassName?: string;
@@ -794,6 +795,10 @@ export interface DataGridProps<TFeatures extends TableFeatures, TData extends ob
   table?: Table<TFeatures, TData>;
   recordCount: number;
   children?: ReactNode;
+  /** Names the table for a screen reader; `cellSelection` makes it an ARIA grid, which needs a name. */
+  "aria-label"?: string;
+  /** The id of the heading that names the table, in place of `aria-label`. */
+  "aria-labelledby"?: string;
   onRowClick?: (row: TData) => void;
   /**
    * Receives every spreadsheet write batch (paste, cut, clear, fill, edit).
@@ -1047,6 +1052,22 @@ function DataGridProvider<TData extends object>({
   i18nRef.current = i18n;
   const tableRef = useRef(table);
   tableRef.current = table;
+
+  // Seed once per store so a later unpin survives table updates.
+  const seeded = useRef<typeof table.store | null>(null);
+  useLayoutEffect(() => {
+    if (!props.tableLayout?.columnsPinnable || seeded.current === table.store) return;
+    const { state, initialState, atoms, columnResizeDirection } = table.options;
+    if (state?.columnPinning || initialState?.columnPinning || atoms?.columnPinning) return;
+    const start = columnResizeDirection === "rtl" ? "right" : "left";
+    seeded.current = table.store;
+    for (const column of table.getAllLeafColumns()) {
+      const side = column.columnDef.meta?.pinned;
+      if (side && column.getCanPin() && !column.getIsPinned()) {
+        column.pin(side === start ? "start" : "end");
+      }
+    }
+  }, [table, props.tableLayout?.columnsPinnable]);
 
   // Re-assert an explicit tableLayout resize mode so consumer-level useTable
   // options cannot flip it back between drags. v9 makes `table.options`

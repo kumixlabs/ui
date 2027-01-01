@@ -82,6 +82,15 @@ bun run test
 | `read_component_code` | Read `src/`-relative file; returns `importPath`                                                                           |
 | `get_usage_example`   | Per-file import snippet + package README                                                                                  |
 
+### ReUI and hook discovery
+
+Search by module name, not by exported symbol. Generated examples infer names from filenames and may omit required props or providers. Use `read_component_code` to verify named exports and prop types. The package README returned by `get_usage_example` describes the workspace version, which can be newer than the installed package.
+
+- `data-grid-table` exports `createDataGridSelectColumn`. Read `data-grid` for pinning options and accessible names.
+- `filters/filters.tsx` exports `FiltersAdvanced`, `pruneIncompleteFilterRules` and `collectFilterIssues`. Pruning does not validate values.
+- `kanban` exports `useKanbanActiveId` and `useKanbanIsOverlay`. The shared `use-landing.ts` file is internal.
+- Inspect `phone-input` and `signature-pad` for localization props, and `use-copy-to-clipboard` for `onError` and `isError`.
+
 ### Examples
 
 ```text
@@ -93,6 +102,9 @@ find_component  component_name=use-listbox  package_filter=hooks
 find_component  component_name=use-highlighted-code  package_filter=hooks
 find_component  component_name=data-grid  package_filter=reui
 find_component  component_name=data-grid-table  package_filter=reui
+find_component  component_name=use-copy-to-clipboard  package_filter=hooks
+find_component  component_name=signature-pad  package_filter=reui
+read_component_code  package_name=@kumix/ui  component_path=components/reui/filters/filters.tsx
 find_component  component_name=code-block  package_filter=reui
 find_component  component_name=multi-select  package_filter=motion
 find_component  component_name=particle-morph  package_filter=motion

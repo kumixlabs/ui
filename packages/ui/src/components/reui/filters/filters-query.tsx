@@ -653,3 +653,35 @@ export function pruneFilterQuery<V>(query: FilterQuery<V>): FilterQuery<V> {
   }
   return { ...query, rules };
 }
+
+/**
+ * Removes rules with no operator and empty groups, collapsing nested single groups.
+ * Values are not validated. Use collectFilterIssues before submitting the query.
+ * Returns the original reference when the tree is unchanged.
+ */
+export function pruneIncompleteFilterRules<V>(query: FilterQuery<V>): FilterQuery<V> {
+  const prune = (node: FilterNode<V>): FilterNode<V> | null => {
+    if (isFilterRule(node)) return isFilterRuleComplete(node) ? node : null;
+
+    const rules: FilterNode<V>[] = [];
+    let changed = false;
+    for (const child of node.rules) {
+      const next = prune(child);
+      if (next) rules.push(next);
+      if (next !== child) changed = true;
+    }
+
+    if (rules.length === 0) return null;
+    if (rules.length === 1 && isFilterGroup(rules[0]!)) return rules[0];
+    return changed ? { ...node, rules } : node;
+  };
+
+  const rules: FilterNode<V>[] = [];
+  let changed = false;
+  for (const child of query.rules) {
+    const next = prune(child);
+    if (next) rules.push(next);
+    if (next !== child) changed = true;
+  }
+  return changed ? { ...query, rules } : query;
+}

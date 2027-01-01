@@ -945,6 +945,10 @@ export function TimePickerInput({
     disabled: context.disabled,
     "aria-label": context.i18n.labels.openPicker,
     "data-slot": "time-picker-input-trigger",
+    // Mixed from the text color: a field has a ground of its own, on which the
+    // button's muted hover is close to invisible.
+    className:
+      "hover:bg-foreground/5 aria-expanded:bg-foreground/5 dark:hover:bg-foreground/8 dark:aria-expanded:bg-foreground/8",
   };
 
   return (
@@ -1363,13 +1367,16 @@ export function TimePickerColumn({ type, label, className, ...props }: TimePicke
       case "PageUp":
         return move(findLast(enabled, (index) => index <= position - 5) ?? enabled[0]);
       case "ArrowLeft":
-      case "ArrowRight": {
+      case "ArrowRight":
+      case ":":
+      case ".": {
         event.preventDefault();
         const lists = Array.from(
           context.getColumns()?.querySelectorAll<HTMLElement>(LIST_SELECTOR) ?? [],
         );
         const at = lists.indexOf(event.currentTarget);
-        lists[at + (event.key === "ArrowRight" ? 1 : -1)]?.focus();
+        const forward = event.key === "ArrowRight" || event.key === ":" || event.key === ".";
+        lists[at + (forward ? 1 : -1)]?.focus();
         return;
       }
       case " ":

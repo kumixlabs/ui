@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { StarIcon } from "lucide-react";
 
@@ -105,7 +105,7 @@ function Rating({
 
   const renderStars = () => {
     const Star = editable ? "button" : "div";
-    const stars = [];
+    const stars: ReactNode[] = [];
 
     for (let i = 1; i <= maxRating; i++) {
       const filled = displayRating >= i;

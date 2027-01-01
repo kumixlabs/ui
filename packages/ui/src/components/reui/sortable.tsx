@@ -17,21 +17,26 @@ import {
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import type {
+  ClientRect,
+  Collision,
+  CollisionDetection,
   DragCancelEvent,
   DragEndEvent,
   DragStartEvent,
   DropAnimation,
+  Modifier,
   Modifiers,
   UniqueIdentifier,
 } from "@dnd-kit/core";
 import {
+  closestCenter,
   DndContext,
   type DraggableSyntheticListeners,
   DragOverlay,
-  defaultDropAnimationSideEffects,
   KeyboardSensor,
   MeasuringStrategy,
   MouseSensor,
+  rectIntersection,
   TouchSensor,
   useSensor,
   useSensors,
@@ -50,6 +55,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { createPortal } from "react-dom";
 
 import { cn } from "@kumix/utils";
+import { useLanding } from "./use-landing";
 
 // `process` for the type checker only: a Vite app has no Node types, and
 // every bundler (Vite in dev and build, Next, webpack) replaces
@@ -71,24 +77,19 @@ const IsOverlayContext = createContext(false);
 
 const SortableInternalContext = createContext<{
   activeId: UniqueIdentifier | null;
-  modifiers?: Modifiers;
+  /** The item whose copy is landing on it. */
+  landingId: UniqueIdentifier | null;
+  dropAnimation?: DropAnimation;
+  overlayModifiers?: Modifiers;
 }>({
   activeId: null,
-  modifiers: undefined,
+  landingId: null,
+  dropAnimation: undefined,
+  overlayModifiers: undefined,
 });
 
 const animateLayoutChanges: AnimateLayoutChanges = (args) =>
   defaultAnimateLayoutChanges({ ...args, wasDragging: true });
-
-const dropAnimationConfig: DropAnimation = {
-  sideEffects: defaultDropAnimationSideEffects({
-    styles: {
-      active: {
-        opacity: "0.4",
-      },
-    },
-  }),
-};
 
 /**
  * Client-mount gate for the `createPortal` calls below, which need
@@ -116,6 +117,39 @@ const KEYBOARD_SENSOR_OPTIONS = {
 const MEASURING_CONFIG = {
   droppable: { strategy: MeasuringStrategy.Always },
 };
+
+/**
+ * The item the carried copy overlaps most or, once it has left the list, the
+ * nearest one: with no item under it the drop would count as nothing. The line
+ * comes first, so beside a grid's short last row means after its last item. Not
+ * `closestCenter` throughout: among uneven items one arrow key skips a place.
+ */
+const collisionDetection: CollisionDetection = (args) => {
+  const overlapped = rectIntersection(args);
+  if (overlapped.length > 0) return overlapped;
+
+  const nearest = closestCenter(args);
+  const rectOf = ({ id }: Collision) => args.droppableRects.get(id)!;
+  const middle = (rect: ClientRect) => rect.top + rect.height / 2;
+  const away = (item: Collision) => Math.abs(middle(rectOf(item)) - middle(args.collisionRect));
+  const [level] = [...nearest].sort((a, b) => away(a) - away(b));
+  if (!level) return nearest;
+
+  const line = rectOf(level);
+  return nearest.filter((item) => {
+    const { top, bottom } = rectOf(item);
+    return top < line.bottom && bottom > line.top;
+  });
+};
+
+/**
+ * Holds the carried copy on its item until dnd-kit has measured it there.
+ * dnd-kit adds the movement to that rect, so a copy first drawn on its way (a
+ * quick hand, a busy page) would count it twice and land places too far.
+ */
+const holdUntilMeasured: Modifier = ({ overlayNodeRect, transform }) =>
+  overlayNodeRect ? transform : { ...transform, x: 0, y: 0 };
+
 const STRATEGY_MAP = {
   horizontal: rectSortingStrategy,
   grid: rectSortingStrategy,
@@ -164,6 +198,7 @@ function Sortable<T>({
   ...props
 }: SortableRootProps<T>) {
   const [activeId, setActiveId] = useState<UniqueIdentifier | null>(null);
+  const { landingId, dropAnimation } = useLanding();
   const mounted = useSyncExternalStore(subscribeToNothing, getIsMounted, getIsMountedOnServer);
 
   const sensors = useSensors(
@@ -237,7 +272,15 @@ function Sortable<T>({
     return ids;
   }, [value, getItemValue]);
 
-  const contextValue = useMemo(() => ({ activeId, modifiers }), [activeId, modifiers]);
+  const contextValue = useMemo(
+    () => ({
+      activeId,
+      landingId,
+      dropAnimation,
+      overlayModifiers: [...(modifiers ?? []), holdUntilMeasured],
+    }),
+    [activeId, landingId, dropAnimation, modifiers],
+  );
 
   const defaultProps = {
     "data-slot": "sortable",
@@ -272,6 +315,7 @@ function Sortable<T>({
         modifiers={modifiers}
         accessibility={accessibility}
         measuring={MEASURING_CONFIG}
+        collisionDetection={collisionDetection}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         onDragCancel={handleDragCancel}
@@ -289,8 +333,8 @@ function Sortable<T>({
         {mounted &&
           createPortal(
             <DragOverlay
-              dropAnimation={dropAnimationConfig}
-              modifiers={modifiers}
+              dropAnimation={dropAnimation}
+              modifiers={contextValue.overlayModifiers}
               className={cn("z-50", activeId && "cursor-grabbing")}
             >
               <IsOverlayContext.Provider value={true}>{overlayContent}</IsOverlayContext.Provider>
@@ -317,11 +361,16 @@ function SortableItem({ value, className, render, disabled, ...props }: Sortable
     attributes,
     listeners,
     isDragging: isSortableDragging,
+    isOver,
   } = useSortable({
     id: value,
     disabled: disabled || isOverlay,
     animateLayoutChanges,
   });
+
+  const { landingId } = useContext(SortableInternalContext);
+  // Let go, it keeps its dragging look until its copy has landed on it.
+  const isCarried = isSortableDragging || landingId === value;
 
   const style = {
     transition,
@@ -339,7 +388,8 @@ function SortableItem({ value, className, render, disabled, ...props }: Sortable
     : {
         "data-slot": "sortable-item",
         "data-value": value,
-        "data-dragging": isSortableDragging,
+        "data-dragging": isCarried,
+        "data-over": isOver,
         "data-disabled": disabled,
         ref: setNodeRef,
         style,
@@ -348,7 +398,7 @@ function SortableItem({ value, className, render, disabled, ...props }: Sortable
         onKeyDown: (event: React.KeyboardEvent) => {
           if (event.target === event.currentTarget) listeners?.onKeyDown?.(event);
         },
-        className: cn(isSortableDragging && "z-50 opacity-50", disabled && "opacity-50", className),
+        className: cn(isCarried && "z-50 opacity-50", disabled && "opacity-50", className),
         children: props.children,
       };
 
@@ -403,7 +453,7 @@ export interface SortableOverlayProps
 }
 
 function SortableOverlay({ children, className, ...props }: SortableOverlayProps) {
-  const { activeId, modifiers } = useContext(SortableInternalContext);
+  const { activeId, dropAnimation, overlayModifiers } = useContext(SortableInternalContext);
   const mounted = useSyncExternalStore(subscribeToNothing, getIsMounted, getIsMountedOnServer);
 
   const content =
@@ -417,8 +467,8 @@ function SortableOverlay({ children, className, ...props }: SortableOverlayProps
 
   return createPortal(
     <DragOverlay
-      dropAnimation={dropAnimationConfig}
-      modifiers={modifiers}
+      dropAnimation={dropAnimation}
+      modifiers={overlayModifiers}
       className={cn("z-50", activeId && "cursor-grabbing", className)}
       {...props}
     >

@@ -109,11 +109,15 @@ export function OTPInput({
   }, [joined]);
 
   // Pull in external value changes; skip when the parent is just echoing our own
-  // onChange, so internal holes survive the controlled round-trip.
+  // onChange, so internal holes survive the controlled round-trip. A parent that
+  // clears the code (say, after a rejected one) also sends the cursor back to the
+  // first slot, so the next paste fills from the start.
   useEffect(() => {
     if (!controlled) return;
     const incoming = sanitize(controlledValue, length);
-    if (incoming !== joinedRef.current) setSlots(toSlots(incoming, length));
+    if (incoming === joinedRef.current) return;
+    setSlots(toSlots(incoming, length));
+    if (!incoming) setActive(0);
   }, [controlled, controlledValue, length]);
 
   const commit = (next: string[]) => {
@@ -306,7 +310,9 @@ export function OTPInput({
                 )}
               >
                 {/* Blinking caret marks the active slot - centered when empty,
-                    trailing the digit when the slot is already filled. */}
+                    trailing the digit when the slot is already filled. Forced
+                    colors repaint author backgrounds in the page color, so the
+                    caret takes the system text color there to stay visible. */}
                 {isActive && !showSuccess ? (
                   <motion.span
                     aria-hidden
@@ -317,7 +323,7 @@ export function OTPInput({
                         : { duration: 1, repeat: Number.POSITIVE_INFINITY, ease: "linear" }
                     }
                     className={cn(
-                      "bg-foreground pointer-events-none absolute top-1/2 h-6 w-px -translate-y-1/2",
+                      "bg-foreground pointer-events-none absolute top-1/2 h-6 w-px -translate-y-1/2 forced-colors:bg-[CanvasText]",
                       char ? "right-3" : "left-1/2 -translate-x-1/2",
                     )}
                   />

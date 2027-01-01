@@ -7,7 +7,8 @@ Agent skill for building, fixing, and reviewing Kumix product interfaces with th
 - `@kumix/ui` component discovery and composition across all six categories (`ui`, `reui`, `motion`, `agents`, `charts`, `custom`), plus `hooks/` and `lib/`
 - Setup: peer dependencies (6 required, 23 optional), Tailwind v4 style wiring, app-wide `SoundProvider`
 - Category preference rules when capabilities overlap (ReUI over shadcn, packaged over hand-made)
-- Usage patterns for DataGrid v9, Kanban, Cascader, Filters, chat/agent UI, overlays via `PresenceGate` + `lib/layers`
+- [Usage patterns](references/patterns.md) for DataGrid v9 selection and pinning, Kanban drag state, Cascader, filter validation, chat/agent UI and overlays
+- [Hook contracts](references/hooks.md), including clipboard success and error handling
 - MCP-first discovery: `kumix-ui_*` tools, ReUI MCP when connected
 
 ## Layout

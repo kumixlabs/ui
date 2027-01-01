@@ -66,7 +66,9 @@ After `shadcn` / `@reui` / `@beui` CLI adds (from `packages/ui`):
 node scripts/fix-imports.mjs
 ```
 
-CI (PR / release): **build → lint → types:check → test**. `bun run test` runs the MCP smoke test. After building, run `node packages/ui/scripts/check-exports.mjs` separately to check selected UI exports.
+CI (PR / release): **build → lint → types:check → test**. `bun run test` runs the MCP smoke test. See [manual UI checks](packages/ui/README.md#development-monorepo) for export and browser regression checks.
+
+The [ReUI guide](packages/ui/README.md#reui-componentsreui) covers grid selection, filters, Kanban and localized inputs. See [hooks](skills/references/hooks.md) for clipboard error handling.
 
 ## Agent skill
 

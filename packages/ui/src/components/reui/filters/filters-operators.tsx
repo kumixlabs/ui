@@ -95,6 +95,18 @@ const CATALOG: Record<
     { value: "empty", arity: "none", inverse: "not_empty" },
     { value: "not_empty", arity: "none", inverse: "empty" },
   ],
+  date: [
+    { value: "is", inverse: "is_not" },
+    { value: "is_not", inverse: "is" },
+    { value: "is_before" },
+    { value: "is_after" },
+    { value: "is_on_or_before" },
+    { value: "is_on_or_after" },
+    { value: "between", arity: "range", inverse: "not_between" },
+    { value: "not_between", arity: "range", inverse: "between" },
+    { value: "empty", arity: "none", inverse: "not_empty" },
+    { value: "not_empty", arity: "none", inverse: "empty" },
+  ],
 };
 
 export const DEFAULT_FILTER_VALUE_TYPE: FilterValueType = "text";

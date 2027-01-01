@@ -1721,7 +1721,7 @@ export function FiltersAdvancedPanel<V, O>({
           <span
             aria-hidden="true"
             /* `rounded-full` is the one radius literal safe in every
-                 style, square or round. */
+                   style, square or round. */
             className="bg-muted text-muted-foreground mb-1 flex size-9 items-center justify-center rounded-full [&_svg]:size-4"
           >
             <ListFilterIcon />
@@ -1841,6 +1841,10 @@ export interface FiltersAdvancedProps {
   /** Popover placement. */
   align?: "start" | "center" | "end";
   className?: string;
+  /** Controlled open state. Ignored inline. */
+  open?: boolean;
+  /** Called when the popover wants to open or close. Ignored inline. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function FiltersAdvanced<V, O>({
@@ -1849,11 +1853,21 @@ export function FiltersAdvanced<V, O>({
   reorderable = false,
   align = "start",
   className,
+  open: openProp,
+  onOpenChange: onOpenChangeProp,
 }: FiltersAdvancedProps) {
   const actions = useFilterActions<V, O>();
   const sizes = filterControlSizes(actions);
   const { ruleCount } = useFilterState<V>();
-  const [open, setOpen] = React.useState(false);
+  const [ownOpen, setOwnOpen] = React.useState(false);
+  const open = openProp ?? ownOpen;
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      onOpenChangeProp?.(next);
+      if (openProp === undefined) setOwnOpen(next);
+    },
+    [onOpenChangeProp, openProp],
+  );
 
   if (mode === "inline") {
     return (

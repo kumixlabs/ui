@@ -2623,9 +2623,13 @@ export type CascaderPanelProps = useRender.ComponentProps<"div">;
  * `--available-height`. It also owns the panel's TAB ORDER: the scroll area
  * makes itself a tab stop whenever the level overflows, stranding the footer,
  * and the panel is the only ancestor of both ends of that move in BOTH shapes.
+ *
+ * Embedded, there is no popup to say that the level is empty, so the panel says
+ * it for `CascaderEmpty`, with the group and the `data-empty` a popup has.
  */
 function CascaderPanel({ className, ...props }: CascaderPanelProps) {
   const { mode } = useCascaderActions();
+  const { renderedItems } = useCascaderState();
 
   const handleKeyDown = React.useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Tab" || event.defaultPrevented) return;
@@ -2647,10 +2651,11 @@ function CascaderPanel({ className, ...props }: CascaderPanelProps) {
   const defaultProps = {
     "data-slot": "cascader-panel",
     "data-mode": mode,
+    "data-empty": renderedItems.length === 0 ? "" : undefined,
     // In `defaultProps`, not around `props.onKeyDown`: `mergeProps` chains
     // right to left, so a consumer's handler runs FIRST and can drop this one.
     onKeyDown: handleKeyDown,
-    className: cn("flex max-h-full min-h-0 w-full flex-col", className),
+    className: cn("group/combobox-content flex max-h-full min-h-0 w-full flex-col", className),
   };
 
   return useRender({
